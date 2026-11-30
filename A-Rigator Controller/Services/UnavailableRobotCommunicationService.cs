@@ -40,6 +40,12 @@ public sealed class UnavailableRobotCommunicationService : IRobotCommunicationSe
         return Task.CompletedTask;
     }
 
+    public Task SwitchConnectionModeAsync(RobotConnectionMode mode, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        throw new InvalidOperationException("Robot communication is unavailable.");
+    }
+
     public Task<RobotStatus?> GetStatusAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
