@@ -2988,7 +2988,7 @@ void loop() {
         Serial.println(">> [CONNECTION] Local Mode selected, but BLE could not be restarted.");
       } else {
         connectionState = CONN_LOCAL_ACTIVE;
-        Serial.println(">> [CONNECTION] Local Mode active; MQTT stopped and BLE restarted.");
+        Serial.println(">> [CONNECTION] Local Mode active; Wi-Fi/MQTT stopped and BLE kept connected.");
       }
     } else if (!savedWifiCredentialsAvailable) {
       connectionModeStore.save(ROBOT_MODE_LOCAL);
