@@ -29,7 +29,8 @@ RobotMqttManager mqttManager;
 bool mqttConfigured = false;
 // BLE manual actions persist until stop or BLE disconnect. Remote manual control
 // uses a short session lease because the ESP32's broker connection can outlive the phone.
-static const unsigned long REMOTE_MANUAL_CONTROL_TIMEOUT_MS = 1500;
+// Tolerate brief Wi-Fi/MQTT interruptions while keeping a bounded no-heartbeat failsafe.
+static const unsigned long REMOTE_MANUAL_CONTROL_TIMEOUT_MS = 5000;
 volatile bool bleClientDisconnectedPending = false;
 volatile bool bleClientConnected = false;
 bool manualControlViaMqtt = false;
@@ -2004,8 +2005,8 @@ void handleHeartbeat() {
 // happen here from loop(), preserving the ESP32 as the final safety authority.
 // Initial remote command set is intentionally conservative.
 static const uint8_t MQTT_RECENT_COMMAND_CAPACITY = 12;
-static const unsigned long MQTT_MAX_MOVEMENT_TTL_MS = 1500;
-static const unsigned long MQTT_MAX_STOP_TTL_MS = 5000;
+static const unsigned long MQTT_MAX_MOVEMENT_TTL_MS = 5000;
+static const unsigned long MQTT_MAX_STOP_TTL_MS = 10000;
 String mqttRecentCommandIds[MQTT_RECENT_COMMAND_CAPACITY];
 uint8_t mqttRecentCommandCursor = 0;
 bool mqttClockSyncRequested = false;
@@ -2288,11 +2289,6 @@ void serviceControlLinkSafety() {
   if (bleClientDisconnectedPending) {
     bleClientDisconnectedPending = false;
     if (!manualControlViaMqtt) stopManualOutputsForLinkLoss("Bluetooth");
-  }
-  if (manualControlViaMqtt && currentMode == MODE_MANUAL && mqttConfigured &&
-      (WiFi.status() != WL_CONNECTED || !mqttManager.connected())) {
-    stopManualOutputsForLinkLoss("Remote IoT");
-    manualControlViaMqtt = false;
   }
 }
 
