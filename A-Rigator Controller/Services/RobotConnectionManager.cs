@@ -100,9 +100,8 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
     }
 
     /// <summary>
-    /// Switches the ESP32 operating mode through the always-available BLE control
-    /// channel first. MQTT is used only as a fallback when switching back to Local
-    /// and no BLE session is currently available.
+    /// Switches the ESP32 operating mode through BLE only. This keeps the mode
+    /// handoff independent of router, internet, and MQTT availability.
     /// </summary>
     public async Task SwitchConnectionModeAsync(
         RobotConnectionMode mode,
