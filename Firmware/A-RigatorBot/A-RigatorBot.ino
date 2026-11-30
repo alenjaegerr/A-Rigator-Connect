@@ -757,9 +757,6 @@ int nozzleSweepMinimumAngle = NOZZLE_MIN_SWEEP;
 int nozzleSweepMaximumAngle = NOZZLE_MAX_SWEEP;
 int nozzleSweepDirection = 1;
 unsigned long lastNozzleSweepStep = 0;
-unsigned long lastAutonomousHeartbeat = 0;
-bool autonomousControlLeaseActive = false;
-const unsigned long AUTONOMOUS_CONTROL_TIMEOUT_MS = 2500;
 unsigned long lastMotorRefresh = 0;
 unsigned long lastManualControlRefresh = 0;
 bool manualControlLeaseActive = false;
@@ -1061,7 +1058,6 @@ void publishBleTelemetryIfDue() {
 // Forget the saved router profile while preserving BLE local access.
 bool forgetSavedWifiNetwork() {
   setPump(false);
-  autonomousControlLeaseActive = false;
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
   irrigationZoneLatched = false;
@@ -1099,7 +1095,6 @@ bool performFactoryReset() {
   if (audioAvailable) audioPlayer.stop();
 
   manualControlLeaseActive = false;
-  autonomousControlLeaseActive = false;
   manualTerrainModeActive = false;
   nozzleSweepActive = false;
   irrigationSequenceActive = false;
@@ -1183,7 +1178,6 @@ bool sendRawPacket(uint8_t channel, uint8_t dir, float speed_percent) {
     lastShieldMotorSpeed = 0.0f;
     manualMotorDir = CMD_STOP;
     manualControlLeaseActive = false;
-    autonomousControlLeaseActive = false;
     activeAutonomousMode = AUTO_NONE;
     currentMode = MODE_MANUAL;
     irrigationSequenceActive = false;
@@ -1248,7 +1242,6 @@ void serviceMotorShieldRecovery() {
     currentMode = MODE_MANUAL;
     activeAutonomousMode = AUTO_NONE;
     manualControlLeaseActive = false;
-    autonomousControlLeaseActive = false;
     Serial.println(">> [I2C] Motor shield recovered. Robot remains stopped; issue a new movement command.");
   } else {
     Serial.println(">> [I2C] Motor shield recovery failed. Will retry after cooldown.");
@@ -1283,7 +1276,6 @@ void initializeMotorShield() {
   driveMotor(CMD_BRAKE, 0.0);
 }
 void resetMotorShield() {
-  autonomousControlLeaseActive = false;
   activeAutonomousMode = AUTO_NONE;
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
@@ -1383,7 +1375,6 @@ void serviceBatteryWarnings() {
       currentMode = MODE_MANUAL;
       activeAutonomousMode = AUTO_NONE;
       manualMotorDir = CMD_STOP;
-      autonomousControlLeaseActive = false;
       Serial.println(">> [SAFETY] Critical battery: autonomous operation stopped.");
     }
     return;
@@ -1612,7 +1603,6 @@ void setPump(bool enable) {
 
 void triggerEmergencyStop(const char* source) {
   emergencyStopLatched = true;
-  autonomousControlLeaseActive = false;
   manualControlLeaseActive = false;
   manualTerrainModeActive = false;
   nozzleSweepActive = false;
@@ -1640,7 +1630,6 @@ bool resetEmergencyStop() {
   manualMotorDir = CMD_STOP;
   currentMode = MODE_MANUAL;
   activeAutonomousMode = AUTO_NONE;
-  autonomousControlLeaseActive = false;
   manualControlLeaseActive = false;
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
@@ -1671,7 +1660,6 @@ void setManualMotorDirection(uint8_t direction, const char* command) {
     return;
   }
   if (currentMode == MODE_AUTONOMOUS) {
-    autonomousControlLeaseActive = false;
     irrigationSequenceActive = false;
     irrigationSequenceSpraying = false;
     irrigationZoneLatched = false;
@@ -1805,7 +1793,6 @@ void handleIrrigationStop() {
 
 void handleStop() {
   manualTerrainModeActive = false;
-  autonomousControlLeaseActive = false;
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
   nozzleSweepActive = false;
@@ -1830,8 +1817,6 @@ void handleAutonomousStart() {
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
   irrigationZoneLatched = false;
-  autonomousControlLeaseActive = true;
-  lastAutonomousHeartbeat = millis();
   // Cancel any manual-control lease and start the existing autonomous loop.
   manualMotorDir = CMD_STOP;
   manualControlLeaseActive = false;
@@ -1846,7 +1831,6 @@ void handleAutonomousStart() {
 }
 
 void handleAutonomousStop() {
-  autonomousControlLeaseActive = false;
   nozzleSweepActive = false;
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
@@ -1966,7 +1950,6 @@ void handlePumpOn() {
     return;
   }
 	if (currentMode == MODE_AUTONOMOUS) {
-    autonomousControlLeaseActive = false;
     irrigationSequenceActive = false;
     irrigationSequenceSpraying = false;
     irrigationZoneLatched = false;
@@ -2251,24 +2234,6 @@ void serviceMqttCommands() {
   }
 }
 
-void enforceAutonomousControlTimeout() {
-  if (autonomousControlLeaseActive && currentMode == MODE_AUTONOMOUS &&
-      millis() - lastAutonomousHeartbeat > AUTONOMOUS_CONTROL_TIMEOUT_MS) {
-    autonomousControlLeaseActive = false;
-    irrigationSequenceActive = false;
-    irrigationSequenceSpraying = false;
-    irrigationZoneLatched = false;
-    currentMode = MODE_MANUAL;
-    activeAutonomousMode = AUTO_NONE;
-    manualMotorDir = CMD_STOP;
-    driveMotor(CMD_BRAKE, 0.0);
-    setPump(false);
-    writeServo(STEER_SERVO_PIN, STEER_CENTER);
-    writeServo(NOZZLE_SERVO_PIN, NOZZLE_CENTER);
-    Serial.println(">> Autonomous control lease expired; robot stopped safely.");
-  }
-}
-
 void stopManualOutputsForLinkLoss(const char* source) {
   if (currentMode != MODE_MANUAL) return;
   manualMotorDir = CMD_STOP;
@@ -2360,7 +2325,6 @@ void sweepNozzleOnce() {
 
 void startNozzleSweep() {
   // A manual nozzle sweep must not leave propulsion or irrigation running.
-  autonomousControlLeaseActive = false;
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
   irrigationZoneLatched = false;
@@ -2808,7 +2772,6 @@ void executeCommand(char cmd) {
 	  } else {
 		currentMode = MODE_MANUAL;
         activeAutonomousMode = AUTO_NONE;
-        autonomousControlLeaseActive = false;
 		manualMotorDir = CMD_STOP;
 		driveMotor(CMD_BRAKE, 0.0);
 		setPump(false);
