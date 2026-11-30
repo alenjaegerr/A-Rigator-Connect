@@ -31,5 +31,7 @@ public enum RobotControlCommand
     TerrainBiasCenter,
     TerrainStop,
     ManualTerrainStart,
-    ManualTerrainStop
+    ManualTerrainStop,
+    SwitchLocal,
+    SwitchRemote
 }
