@@ -146,7 +146,7 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
         // after its 900 ms acknowledgement grace period.
         await Task.Delay(TimeSpan.FromMilliseconds(1100), cancellationToken);
 
-        if (mode == RobotConnectionMode.BLE && remote?.ConnectionState == ConnectionState.Connected)
+        if (mode == RobotConnectionMode.BLE && remote is not null)
             await remote.DisconnectAsync(cancellationToken);
 
         _preferredConnectionMode = mode;
