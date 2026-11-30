@@ -47,11 +47,9 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
     public Task<bool> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // A stored hardware identity lets the app rediscover its robot after an
-        // app restart, even when no GATT device handle is currently in memory.
-        var hasRememberedRobot = !string.IsNullOrWhiteSpace(
-            Preferences.Get("arigator_robot_hardware_id", string.Empty));
-        return Task.FromResult(_connectedDevice is not null || hasRememberedRobot);
+        // BLE is the local recovery transport. A missing in-memory GATT handle
+        // is not a reason to disable Local Mode; ConnectAsync will rediscover it.
+        return Task.FromResult(true);
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
@@ -61,14 +59,13 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
         {
             var expectedHardwareId = Preferences.Get("arigator_robot_hardware_id", string.Empty)
                 .Trim().ToUpperInvariant();
-            if (expectedHardwareId.Length != 12)
-                throw new InvalidOperationException(
-                    "Pair with A-Rigator over Bluetooth once before using automatic local recovery.");
-
             var nearbyRobots = await ScanForRobotsAsync(cancellationToken);
             if (nearbyRobots.Count == 0)
                 throw new InvalidOperationException(
                     "A-Rigator is not advertising nearby. Move closer and try Local Mode again.");
+            if (expectedHardwareId.Length != 12 && nearbyRobots.Count > 1)
+                throw new InvalidOperationException(
+                    "More than one A-Rigator is nearby. Use the pairing screen once to identify your robot.");
 
             foreach (var candidate in nearbyRobots)
             {
@@ -77,10 +74,12 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
                 {
                     await ConnectToRobotAsync(candidate.DeviceId, cancellationToken);
                     var actualHardwareId = await GetConnectedRobotHardwareIdAsync(cancellationToken);
-                    if (string.Equals(actualHardwareId, expectedHardwareId, StringComparison.OrdinalIgnoreCase))
+                    if (expectedHardwareId.Length != 12 ||
+                        string.Equals(actualHardwareId, expectedHardwareId, StringComparison.OrdinalIgnoreCase))
                     {
+                        Preferences.Set("arigator_robot_hardware_id", actualHardwareId);
                         SetTransportState(ConnectionState.Connected);
-                        Debug.WriteLine("[BLE] Reconnected to the saved A-Rigator hardware identity.");
+                        Debug.WriteLine("[BLE] Reconnected to the selected A-Rigator hardware identity.");
                         return;
                     }
                 }
