@@ -177,6 +177,8 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
             RobotControlCommand.TerrainStop => "terrain_stop",
             RobotControlCommand.ManualTerrainStart => "manual_terrain_start",
             RobotControlCommand.ManualTerrainStop => "manual_terrain_stop",
+            RobotControlCommand.SwitchLocal => "switch_local",
+            RobotControlCommand.SwitchRemote => "switch_remote",
             _ => throw new NotSupportedException($"'{command}' has no MQTT wire mapping.")
         };
         return PublishCommandAsync(commandName, new { }, command, cancellationToken);
@@ -260,7 +262,8 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
                 throw new TimeoutException("The robot did not acknowledge the remote command. Check its internet connection and try again.");
             var ack = await acknowledgement.Task;
             if (!string.Equals(ack.Status, "executed", StringComparison.OrdinalIgnoreCase) &&
-                !(command == RobotControlCommand.FactoryReset && string.Equals(ack.Status, "accepted", StringComparison.OrdinalIgnoreCase)))
+                !(command is RobotControlCommand.FactoryReset or RobotControlCommand.SwitchLocal or RobotControlCommand.SwitchRemote &&
+                  string.Equals(ack.Status, "accepted", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException(ack.Message ?? $"The robot rejected the command ({ack.Code ?? ack.Status}).");
         }
         catch (Exception) when (!_client.IsConnected)
