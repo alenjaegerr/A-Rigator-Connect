@@ -4,6 +4,7 @@ using Plugin.BLE.Abstractions;
 using Plugin.BLE.Abstractions.Contracts;
 using Plugin.BLE.Abstractions.EventArgs;
 using Microsoft.Maui.ApplicationModel;
+using Microsoft.Maui.Storage;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -46,16 +47,64 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
     public Task<bool> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // A previously paired device remains a reconnect candidate even when
-        // it temporarily leaves range. An explicit DisconnectAsync clears it.
-        return Task.FromResult(_connectedDevice is not null);
+        // A stored hardware identity lets the app rediscover its robot after an
+        // app restart, even when no GATT device handle is currently in memory.
+        var hasRememberedRobot = !string.IsNullOrWhiteSpace(
+            Preferences.Get("arigator_robot_hardware_id", string.Empty));
+        return Task.FromResult(_connectedDevice is not null || hasRememberedRobot);
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_connectedDevice is null)
-            throw new InvalidOperationException("Discover and pair with A-Rigator over Bluetooth before using local control.");
+        {
+            var expectedHardwareId = Preferences.Get("arigator_robot_hardware_id", string.Empty)
+                .Trim().ToUpperInvariant();
+            if (expectedHardwareId.Length != 12)
+                throw new InvalidOperationException(
+                    "Pair with A-Rigator over Bluetooth once before using automatic local recovery.");
+
+            var nearbyRobots = await ScanForRobotsAsync(cancellationToken);
+            if (nearbyRobots.Count == 0)
+                throw new InvalidOperationException(
+                    "A-Rigator is not advertising nearby. Move closer and try Local Mode again.");
+
+            foreach (var candidate in nearbyRobots)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    await ConnectToRobotAsync(candidate.DeviceId, cancellationToken);
+                    var actualHardwareId = await GetConnectedRobotHardwareIdAsync(cancellationToken);
+                    if (string.Equals(actualHardwareId, expectedHardwareId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        SetTransportState(ConnectionState.Connected);
+                        Debug.WriteLine("[BLE] Reconnected to the saved A-Rigator hardware identity.");
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"[BLE] Candidate did not match the saved robot identity: {ex.Message}");
+                }
+
+                if (_connectedDevice is not null)
+                {
+                    try { await _adapter.DisconnectDeviceAsync(_connectedDevice); }
+                    catch { /* Continue scanning the remaining A-Rigator candidates. */ }
+                    _connectedDevice = null;
+                }
+            }
+
+            SetTransportState(ConnectionState.Reconnecting);
+            throw new InvalidOperationException(
+                "The saved A-Rigator was not found nearby. Check that the correct robot is powered on and advertising.");
+        }
 
         if (_connectedDevice.State == DeviceState.Connected)
         {
