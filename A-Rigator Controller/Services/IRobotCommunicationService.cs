@@ -24,6 +24,8 @@ public interface IRobotCommunicationService
 
     Task DisconnectAsync(CancellationToken cancellationToken = default);
 
+    Task SwitchConnectionModeAsync(RobotConnectionMode mode, CancellationToken cancellationToken = default);
+
     Task<RobotStatus?> GetStatusAsync(CancellationToken cancellationToken = default);
 
     Task SendCommandAsync(RobotControlCommand command, CancellationToken cancellationToken = default);
