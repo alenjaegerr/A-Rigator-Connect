@@ -815,26 +815,32 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public async Task SelectConnectionModeAsync(RobotConnectionMode mode)
     {
-        if (IsConnected &&
-            PreferredConnectionMode == RobotConnectionMode.IoT &&
-            mode == RobotConnectionMode.BLE)
+        if (PreferredConnectionMode == mode) return;
+
+        Message = mode == RobotConnectionMode.BLE
+            ? "Switching A-Rigator to Local Mode over Bluetooth..."
+            : "Switching A-Rigator to Remote Mode over Bluetooth...";
+        try
         {
-            try { await _communicationService.DisconnectAsync(); }
-            catch { /* Continue switching; the local connection will report any failure. */ }
+            // Ask the robot to change its own radio/operating mode before changing
+            // the app's selected transport. BLE stays connected in both modes.
+            await _communicationService.SwitchConnectionModeAsync(mode);
+        }
+        catch (Exception ex)
+        {
+            Message = ex.Message;
+            NotifyConnectionStateChanged();
+            return;
         }
 
-        // Keep an existing BLE session alive when entering Remote setup.
-        // The same session is needed to configure the robot's Wi-Fi nearby.
-        if (PreferredConnectionMode != mode)
-            _communicationService.PreferredConnectionMode = mode;
         _latestStatus = null;
         _activeMotorCommand = null;
         _pumpRequested = false;
         _isNozzleSweepActive = false;
         IsManualTerrainModeActive = false;
         Message = mode == RobotConnectionMode.BLE
-            ? "BLE selected. Searching for the paired robot nearby..."
-            : "Remote selected. Connecting through the configured IoT service...";
+            ? "Local Mode selected. Bluetooth control is active; robot Wi-Fi is off."
+            : "Remote Mode selected. Connecting through the configured IoT service...";
         OnPropertyChanged(nameof(PreferredConnectionMode));
         OnPropertyChanged(nameof(ConnectionModeLabel));
         OnPropertyChanged(nameof(ConnectionModeDescription));
