@@ -1050,7 +1050,7 @@ void publishBleTelemetryIfDue() {
   serializeJson(doc, payload);
   if (bleControlTelemetryCharacteristic != nullptr)
     bleControlTelemetryCharacteristic->setValue(payload.c_str());
-  // Remote telemetry must remain available when BLE is intentionally shut down.
+  // BLE telemetry remains available in both modes; MQTT publishes the same snapshot when connected.
   if (mqttManager.connected()) mqttManager.publishTelemetry(payload);
 }
 
