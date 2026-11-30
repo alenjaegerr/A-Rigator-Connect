@@ -308,9 +308,10 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
 
                 var status = root.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null;
                 var message = root.TryGetProperty("message", out var messageElement) ? messageElement.GetString() : null;
+                var wireCommand = document.RootElement.GetProperty("command").GetString();
+                var acceptsTransition = wireCommand is "factory_reset" or "switch_local" or "switch_remote";
                 if (!string.Equals(status, "executed", StringComparison.OrdinalIgnoreCase) &&
-                    !(document.RootElement.GetProperty("command").GetString() == "factory_reset" &&
-                      string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase)))
+                    !(acceptsTransition && string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException(message ?? "A-Rigator rejected the Bluetooth command.");
                 SetTransportState(ConnectionState.Connected);
                 return;
