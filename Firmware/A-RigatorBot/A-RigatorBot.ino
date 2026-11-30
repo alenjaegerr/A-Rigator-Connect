@@ -261,8 +261,10 @@ void serviceBleWifiProvisioning() {
     pendingWifiSsid = "";
     pendingWifiPassword = "";
     Serial.println(">> Wi-Fi provisioning timed out. BLE remains available for retry.");
-    if (savedWifiCredentialsAvailable) {
+    if (operatingMode == ROBOT_MODE_REMOTE && savedWifiCredentialsAvailable) {
       WiFi.begin(savedWifiCredentials.ssid.c_str(), savedWifiCredentials.password.c_str());
+    } else {
+      WiFi.mode(WIFI_OFF);
     }
   }
 }
@@ -314,6 +316,10 @@ void serviceBleWifiScan() {
 
   WiFi.scanDelete();
   bleWifiScanRunning = false;
+  // Local Mode may briefly enable the station radio for a network scan, but
+  // it must return to Wi-Fi OFF immediately afterward.
+  if (operatingMode == ROBOT_MODE_LOCAL && !wifiProvisioningInProgress)
+    WiFi.mode(WIFI_OFF);
 }
 
 bool forgetSavedWifiNetwork();
