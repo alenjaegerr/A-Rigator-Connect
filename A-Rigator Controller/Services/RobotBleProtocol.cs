@@ -73,6 +73,8 @@ internal static class RobotBleProtocol
         RobotControlCommand.TerrainStop => "terrain_stop",
         RobotControlCommand.ManualTerrainStart => "manual_terrain_start",
         RobotControlCommand.ManualTerrainStop => "manual_terrain_stop",
+        RobotControlCommand.SwitchLocal => "switch_local",
+        RobotControlCommand.SwitchRemote => "switch_remote",
         _ => throw new ArgumentOutOfRangeException(nameof(command), command, "Unsupported BLE command.")
     };
 
