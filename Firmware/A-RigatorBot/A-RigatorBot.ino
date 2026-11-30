@@ -853,6 +853,8 @@ void serviceBleControlCommands() {
       publishBleControlAck(commandId, "rejected", "WIFI_NOT_CONFIGURED", "Save Wi-Fi credentials before switching to Remote Mode");
       return;
     }
+    // A BLE-initiated mode switch transfers manual-control ownership away from MQTT.
+    manualControlViaMqtt = false;
     publishBleControlAck(commandId, "accepted", "MODE_SWITCHING", "Operating mode transition accepted");
     requestOperatingMode(command == "switch_remote" ? ROBOT_MODE_REMOTE : ROBOT_MODE_LOCAL);
     return;
@@ -2092,6 +2094,21 @@ void serviceMqttCommands() {
     if (command == "switch_remote" && !savedWifiCredentialsAvailable) {
       publishMqttCommandAck(commandId, "rejected", "WIFI_NOT_CONFIGURED", "Save Wi-Fi credentials before switching to Remote Mode");
       return;
+    }
+    if (command == "switch_local") {
+      // Prefer a live BLE session for continued manual control. If none is
+      // connected, stop manual outputs before Wi-Fi is powered down.
+      if (!bleClientConnected && currentMode == MODE_MANUAL) {
+        manualMotorDir = CMD_STOP;
+        manualControlLeaseActive = false;
+        manualTerrainModeActive = false;
+        irrigationSequenceActive = false;
+        irrigationSequenceSpraying = false;
+        irrigationSequenceManual = false;
+        setPump(false);
+        driveMotor(CMD_BRAKE, 0.0);
+      }
+      manualControlViaMqtt = false;
     }
     publishMqttCommandAck(commandId, "accepted", "MODE_SWITCHING", "Switching connection mode");
     requestOperatingMode(command == "switch_remote" ? ROBOT_MODE_REMOTE : ROBOT_MODE_LOCAL);
