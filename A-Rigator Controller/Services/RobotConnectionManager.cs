@@ -144,10 +144,15 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
 
         // The ESP32 acknowledges immediately, then applies the radio transition
         // after its 900 ms acknowledgement grace period.
-        await Task.Delay(TimeSpan.FromMilliseconds(1100), cancellationToken);
+        // Once the ESP32 has acknowledged the switch, finish the app-side
+        // transition even if the page's cancellation token is later cancelled.
+        await Task.Delay(TimeSpan.FromMilliseconds(1100));
 
         if (mode == RobotConnectionMode.BLE && remote is not null)
-            await remote.DisconnectAsync(cancellationToken);
+        {
+            try { await remote.DisconnectAsync(CancellationToken.None); }
+            catch { /* BLE is now authoritative; a stale cloud session must not block local recovery. */ }
+        }
 
         _preferredConnectionMode = mode;
         Preferences.Set("arigator_preferred_connection_mode", mode.ToString());
