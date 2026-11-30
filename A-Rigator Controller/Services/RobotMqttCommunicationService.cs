@@ -262,7 +262,7 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
                 throw new TimeoutException("The robot did not acknowledge the remote command. Check its internet connection and try again.");
             var ack = await acknowledgement.Task;
             if (!string.Equals(ack.Status, "executed", StringComparison.OrdinalIgnoreCase) &&
-                !(command is RobotControlCommand.FactoryReset or RobotControlCommand.SwitchLocal or RobotControlCommand.SwitchRemote &&
+                !((command is RobotControlCommand.FactoryReset or RobotControlCommand.SwitchLocal or RobotControlCommand.SwitchRemote) &&
                   string.Equals(ack.Status, "accepted", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException(ack.Message ?? $"The robot rejected the command ({ack.Code ?? ack.Status}).");
         }
