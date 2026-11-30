@@ -836,7 +836,8 @@ void serviceBleControlCommands() {
   }
 
   if (emergencyStopLatched && command != "stop" && command != "pump_off" &&
-      command != "factory_reset" && command != "led_output") {
+      command != "factory_reset" && command != "led_output" &&
+      command != "switch_local" && command != "switch_remote") {
     publishBleControlAck(commandId, "rejected", "ESTOP_LATCHED", "Emergency stop is latched");
     return;
   }
