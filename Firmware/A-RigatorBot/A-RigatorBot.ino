@@ -7,7 +7,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.0"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.11.30-autonomous-link-independent"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.11.30-ble-always-on-recovery"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -1080,7 +1080,8 @@ bool forgetSavedWifiNetwork() {
   if (bleWifiStatusCharacteristic) bleWifiStatusCharacteristic->setValue("FORGOTTEN");
   WiFi.setAutoReconnect(false);
   WiFi.disconnect(false, true);
-  Serial.println(">> Saved router Wi-Fi forgotten. BLE remains available for reprovisioning.");
+  requestOperatingMode(ROBOT_MODE_LOCAL);
+  Serial.println(">> Saved router Wi-Fi forgotten. Returning to Local Mode; BLE remains available.");
   return true;
 }
 
@@ -2087,9 +2088,13 @@ void serviceMqttCommands() {
     performFactoryReset();
     return;
   }
-  if (command == "switch_local") {
-    publishMqttCommandAck(commandId, "accepted", "MODE_SWITCHING", "Switching to Local Mode");
-    requestOperatingMode(ROBOT_MODE_LOCAL);
+  if (command == "switch_local" || command == "switch_remote") {
+    if (command == "switch_remote" && !savedWifiCredentialsAvailable) {
+      publishMqttCommandAck(commandId, "rejected", "WIFI_NOT_CONFIGURED", "Save Wi-Fi credentials before switching to Remote Mode");
+      return;
+    }
+    publishMqttCommandAck(commandId, "accepted", "MODE_SWITCHING", "Switching connection mode");
+    requestOperatingMode(command == "switch_remote" ? ROBOT_MODE_REMOTE : ROBOT_MODE_LOCAL);
     return;
   }
 
@@ -2896,10 +2901,11 @@ void setup() {
   mqttConfig = makeRobotMqttConfig();
   mqttConfigured = false;
 
-  // STAGE 6: Start exactly one preferred transport after local hardware is ready.
+  // STAGE 6: BLE is the always-on local control and recovery channel in BOTH modes.
+  // Remote Mode adds Wi-Fi/MQTT; it never disables BLE.
+  if (!startBleDiscovery()) Serial.println(">> BLE startup failed; local serial control remains available.");
   if (operatingMode == ROBOT_MODE_LOCAL) {
     WiFi.mode(WIFI_OFF);
-    if (!startBleDiscovery()) Serial.println(">> BLE startup failed; local serial control remains available.");
     connectionState = CONN_LOCAL_ACTIVE;
   } else {
     mqttConfigured = mqttManager.begin(mqttConfig);
@@ -2972,17 +2978,9 @@ void loop() {
     } else if (targetMode == ROBOT_MODE_LOCAL) {
       operatingMode = ROBOT_MODE_LOCAL;
       mqttManager.stop();
-      if (bleStackActive) {
-        BLEDevice::stopAdvertising();
-        BLEDevice::deinit(true);
-        bleStackActive = false;
-        bleServer = nullptr; bleProvisioningService = nullptr; bleControlService = nullptr;
-        bleControlCommandCharacteristic = nullptr; bleControlAckCharacteristic = nullptr;
-        bleControlTelemetryCharacteristic = nullptr; bleDiscoveryCharacteristic = nullptr;
-        bleWifiScanCharacteristic = nullptr; bleWifiCredentialCharacteristic = nullptr;
-        bleWifiStatusCharacteristic = nullptr; bleWifiConfigCharacteristic = nullptr;
-        bleHardwareIdCharacteristic = nullptr;
-      }
+      // Keep the existing BLE GATT session alive so the phone can continue
+      // controlling the robot and recover it without pairing or resetting.
+      WiFi.setAutoReconnect(false);
       WiFi.disconnect(false, false);
       WiFi.mode(WIFI_OFF);
       if (!startBleDiscovery()) {
@@ -3000,17 +2998,8 @@ void loop() {
       Serial.println(">> [CONNECTION] Cannot enter Remote Mode without saved Wi-Fi credentials.");
     } else {
       operatingMode = ROBOT_MODE_REMOTE;
-      if (bleStackActive) {
-        BLEDevice::stopAdvertising();
-        BLEDevice::deinit(true);
-        bleStackActive = false;
-        bleServer = nullptr; bleProvisioningService = nullptr; bleControlService = nullptr;
-        bleControlCommandCharacteristic = nullptr; bleControlAckCharacteristic = nullptr;
-        bleControlTelemetryCharacteristic = nullptr; bleDiscoveryCharacteristic = nullptr;
-        bleWifiScanCharacteristic = nullptr; bleWifiCredentialCharacteristic = nullptr;
-        bleWifiStatusCharacteristic = nullptr; bleWifiConfigCharacteristic = nullptr;
-        bleHardwareIdCharacteristic = nullptr;
-      }
+      // BLE remains advertising and connected as the always-available local
+      // recovery/control path while Wi-Fi and MQTT provide remote access.
       mqttManager.stop();
       mqttConfigured = mqttManager.begin(mqttConfig);
       WiFi.mode(WIFI_STA);
