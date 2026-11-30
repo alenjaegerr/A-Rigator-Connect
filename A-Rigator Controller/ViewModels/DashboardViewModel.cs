@@ -281,7 +281,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public string ConnectionRecoveryMessage => PreferredConnectionMode switch
     {
-        RobotConnectionMode.IoT => "A-Rigator can't be reached right now. Make sure it's turned on and connected to Wi-Fi. If it's already watering, it will keep going. We'll keep trying.",
+        RobotConnectionMode.IoT => "A-Rigator can't be reached right now. If you're nearby, choose Local for direct Bluetooth control without internet. Remote reconnection will continue when available.",
         RobotConnectionMode.BLE => _hasEverConnected
             ? "A-Rigator may be too far away or switched off. Move closer and make sure it's turned on, then try again."
             : "Move closer to A-Rigator and make sure it's turned on. Then try connecting again.",
@@ -301,13 +301,13 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
                     : "Remote connection healthy";
 
     public string RemoteHealthMessage => !_communicationService.IsRemoteBrokerConnected
-        ? "The app can't reach the remote service. Check the internet connection on your phone and A-Rigator's Wi-Fi, then try again."
+        ? "The app can't reach the remote service. If you're near A-Rigator, choose Local for direct Bluetooth control without internet."
         : !_communicationService.IsRemoteRobotResponsive
-            ? "The cloud connection is working, but A-Rigator hasn't sent an update. Check that the robot is powered on and connected to Wi-Fi."
+            ? "The cloud connection is working, but A-Rigator hasn't sent an update. If you're nearby, choose Local to recover control over Bluetooth."
             : _latestStatus?.WifiConnected == false
                 ? "A-Rigator isn't connected to its router Wi-Fi. Move closer and reconnect it to your network."
                 : _latestStatus?.WifiRssi is int rssi && rssi <= -75
-                    ? "A-Rigator is responding, but its Wi-Fi signal is weak. Move it closer to your router for a steadier connection."
+                    ? "A-Rigator is responding, but its Wi-Fi signal is weak. Choose Local for a steadier nearby Bluetooth connection."
                     : "A-Rigator is online and sending updates. Remote control is ready.";
 
     public string WifiSignalStatus => _latestStatus?.WifiConnected != true
