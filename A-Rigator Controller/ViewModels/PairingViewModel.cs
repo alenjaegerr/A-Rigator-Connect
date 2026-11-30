@@ -475,9 +475,12 @@ public sealed class PairingViewModel : INotifyPropertyChanged
             IsBleConnected = true;
             BleStatusMessage = $"Connected to {SelectedBleRobot.Name}.";
 
+            var hardwareId = await _robotProvisioningService.GetConnectedRobotHardwareIdAsync();
+            // Retain the physical robot identity locally so the Local button can
+            // rediscover this same robot over BLE after the app is restarted.
+            Preferences.Set("arigator_robot_hardware_id", hardwareId);
             if (_accountService.IsAuthenticated)
             {
-                var hardwareId = await _robotProvisioningService.GetConnectedRobotHardwareIdAsync();
                 var registration = await _robotCloudService.RegisterRobotAsync(hardwareId, "A-Rigator");
                 BleStatusMessage = registration.AlreadyRegistered
                     ? "A-Rigator is already linked to your account."
