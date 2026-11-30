@@ -125,8 +125,8 @@ class RobotMqttManager {
   }
 
  private:
-  static const uint32_t BASE_RECONNECT_INTERVAL_MS = 5000;
-  static const uint32_t MAX_RECONNECT_INTERVAL_MS = 60000;
+  static const uint32_t BASE_RECONNECT_INTERVAL_MS = 3000;
+  static const uint32_t MAX_RECONNECT_INTERVAL_MS = 30000;
 
   RobotMqttConfig config_;
   WiFiClientSecure tlsClient_;
