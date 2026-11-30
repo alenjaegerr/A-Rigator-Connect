@@ -122,7 +122,8 @@ The ESP32 dispatcher currently enables only `stop`, `forward`, `reverse`, `pump_
 2. The ESP32 remains the final authority. Reuse the same safety checks as local control: emergency-stop latch, current operating mode, obstacle interlocks, pump interlocks, and the manual-control lease where applicable.
 3. Reject stale movement commands. A delayed `forward` must never run after its TTL.
 4. A command acknowledgement means the robot accepted/applied the command, not that a long-running irrigation or autonomous task has completed. Task completion belongs in telemetry/state.
-5. Keep local AP/HTTP control available if the router or broker is offline. MQTT failure must not disable local operation.
+5. BLE is the always-on local control and recovery channel in both Local and Remote operating modes. Remote Mode adds Wi-Fi/MQTT; it must never stop BLE advertising or deinitialize the BLE GATT services. MQTT failure must not disable local operation.
 6. Publish telemetry periodically at a modest rate and on important state changes. Availability uses the retained last-will message.
 7. Never put credentials, passwords, or CA private keys in command payloads, telemetry, logs, or acknowledgements.
 8. Once an autonomous route has started, loss of BLE, Wi-Fi, or MQTT connectivity must not automatically disengage or cancel it. The operator can stop it with an explicit stop command when connected or the physical emergency-stop control. Emergency-stop handling, obstacle detection, and hardware fault recovery remain active independently of connectivity.
+9. `switch_local` and `switch_remote` are supported over BLE. `switch_local` is also accepted over MQTT as a fallback. A mode switch changes the ESP32 radio/transport operating mode; it does not erase saved Wi-Fi credentials. Forgetting Wi-Fi is a separate provisioning action.
