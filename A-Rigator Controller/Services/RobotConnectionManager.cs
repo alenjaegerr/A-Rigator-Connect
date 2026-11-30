@@ -99,6 +99,65 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
         SetConnectionState(ConnectionState.Disconnected);
     }
 
+    /// <summary>
+    /// Switches the ESP32 operating mode through the always-available BLE control
+    /// channel first. MQTT is used only as a fallback when switching back to Local
+    /// and no BLE session is currently available.
+    /// </summary>
+    public async Task SwitchConnectionModeAsync(
+        RobotConnectionMode mode,
+        CancellationToken cancellationToken = default)
+    {
+        if (mode is not RobotConnectionMode.BLE and not RobotConnectionMode.IoT)
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        if (_preferredConnectionMode == mode) return;
+
+        var local = _transports.FirstOrDefault(t => t.TransportKind == RobotTransportKind.Local);
+        var remote = _transports.FirstOrDefault(t => t.TransportKind == RobotTransportKind.Remote);
+        var command = mode == RobotConnectionMode.BLE
+            ? RobotControlCommand.SwitchLocal
+            : RobotControlCommand.SwitchRemote;
+        var sentOverBle = false;
+
+        if (local is not null && await local.CheckAvailabilityAsync(cancellationToken))
+        {
+            await local.ConnectAsync(cancellationToken);
+            await local.SendCommandAsync(command, cancellationToken);
+            sentOverBle = true;
+        }
+        else if (mode == RobotConnectionMode.BLE &&
+                 _activeTransport?.TransportKind == RobotTransportKind.Remote &&
+                 _activeTransport.ConnectionState == ConnectionState.Connected)
+        {
+            // Last-resort path: this still works if MQTT is healthy but the app's
+            // BLE session was not retained. BLE is preferred because it survives
+            // internet and broker failures.
+            await _activeTransport.SendCommandAsync(command, cancellationToken);
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                mode == RobotConnectionMode.BLE
+                    ? "Cannot switch to Local Mode yet. Reconnect to A-Rigator over Bluetooth, or restore the remote connection and retry."
+                    : "Cannot switch to Remote Mode without an active Bluetooth connection to A-Rigator.");
+        }
+
+        // The ESP32 acknowledges immediately, then applies the radio transition
+        // after its 900 ms acknowledgement grace period.
+        await Task.Delay(TimeSpan.FromMilliseconds(1100), cancellationToken);
+
+        if (mode == RobotConnectionMode.BLE && remote?.ConnectionState == ConnectionState.Connected)
+            await remote.DisconnectAsync(cancellationToken);
+
+        _preferredConnectionMode = mode;
+        Preferences.Set("arigator_preferred_connection_mode", mode.ToString());
+        _activeTransport = mode == RobotConnectionMode.BLE && sentOverBle ? local : null;
+        _hasConnectedSuccessfully = _activeTransport?.ConnectionState == ConnectionState.Connected;
+        SetConnectionState(_hasConnectedSuccessfully
+            ? ConnectionState.Connected
+            : ConnectionState.Disconnected);
+    }
+
     public async Task<RobotStatus?> GetStatusAsync(CancellationToken cancellationToken = default)
     {
         var transport = await GetActiveTransportAsync(cancellationToken);
