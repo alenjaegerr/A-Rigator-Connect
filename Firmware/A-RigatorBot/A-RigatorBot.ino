@@ -277,6 +277,8 @@ void serviceBleWifiScan() {
     const int result = WiFi.scanNetworks(true, true);
     if (result == WIFI_SCAN_FAILED) {
       bleWifiScanCharacteristic->setValue("ERROR");
+      if (operatingMode == ROBOT_MODE_LOCAL && !wifiProvisioningInProgress)
+        WiFi.mode(WIFI_OFF);
     } else {
       bleWifiScanRunning = true;
       bleWifiScanCharacteristic->setValue("SCANNING");
