@@ -117,30 +117,14 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
         var command = mode == RobotConnectionMode.BLE
             ? RobotControlCommand.SwitchLocal
             : RobotControlCommand.SwitchRemote;
-        var sentOverBle = false;
+        if (local is null)
+            throw new InvalidOperationException("Bluetooth control is unavailable in this app build.");
 
-        if (local is not null && await local.CheckAvailabilityAsync(cancellationToken))
-        {
-            await local.ConnectAsync(cancellationToken);
-            await local.SendCommandAsync(command, cancellationToken);
-            sentOverBle = true;
-        }
-        else if (mode == RobotConnectionMode.BLE &&
-                 _activeTransport?.TransportKind == RobotTransportKind.Remote &&
-                 _activeTransport.ConnectionState == ConnectionState.Connected)
-        {
-            // Last-resort path: this still works if MQTT is healthy but the app's
-            // BLE session was not retained. BLE is preferred because it survives
-            // internet and broker failures.
-            await _activeTransport.SendCommandAsync(command, cancellationToken);
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                mode == RobotConnectionMode.BLE
-                    ? "Cannot switch to Local Mode yet. Reconnect to A-Rigator over Bluetooth, or restore the remote connection and retry."
-                    : "Cannot switch to Remote Mode without an active Bluetooth connection to A-Rigator.");
-        }
+        // Always use BLE for the handoff. This is what makes Local Mode a real
+        // recovery path when the router, internet, or MQTT broker is unhealthy.
+        // ConnectAsync rediscovers the saved robot if the app has restarted.
+        await local.ConnectAsync(cancellationToken);
+        await local.SendCommandAsync(command, cancellationToken);
 
         // The ESP32 acknowledges immediately, then applies the radio transition
         // after its 900 ms acknowledgement grace period.
@@ -156,7 +140,7 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
 
         _preferredConnectionMode = mode;
         Preferences.Set("arigator_preferred_connection_mode", mode.ToString());
-        _activeTransport = mode == RobotConnectionMode.BLE && sentOverBle ? local : null;
+        _activeTransport = mode == RobotConnectionMode.BLE ? local : null;
         _hasConnectedSuccessfully = _activeTransport?.ConnectionState == ConnectionState.Connected;
         SetConnectionState(_hasConnectedSuccessfully
             ? ConnectionState.Connected
