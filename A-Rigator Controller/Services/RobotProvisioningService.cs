@@ -48,9 +48,11 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
     public Task<bool> CheckAvailabilityAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // BLE is the local recovery transport. A missing in-memory GATT handle
-        // is not a reason to disable Local Mode; ConnectAsync will rediscover it.
-        return Task.FromResult(true);
+        // A stored hardware identity allows dashboard monitoring to reconnect
+        // after app restart without scanning continuously when no robot is paired.
+        var hasRememberedRobot = !string.IsNullOrWhiteSpace(
+            Preferences.Get("arigator_robot_hardware_id", string.Empty));
+        return Task.FromResult(_connectedDevice is not null || hasRememberedRobot);
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
