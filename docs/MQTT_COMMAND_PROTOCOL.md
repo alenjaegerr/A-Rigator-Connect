@@ -95,6 +95,8 @@ These names map to the existing local HTTP command surface and `RobotControlComm
 | `terrain_stop` | `POST /api/control/terrain/stop` |
 | `manual_terrain_start` | `POST /api/control/manual-terrain/start` |
 | `manual_terrain_stop` | `POST /api/control/manual-terrain/stop` |
+| `switch_local` | Switch ESP32 to BLE Local Mode and turn Wi-Fi/MQTT off |
+| `switch_remote` | Switch ESP32 to Wi-Fi/MQTT Remote Mode while keeping BLE available |
 | `shield_reset` | `POST /api/control/shield/reset` |
 
 The legacy generic `nozzle_sweep` command maps to `nozzle_sweep_full`. Emergency stop remains a dedicated safety action; it must always stop locally even if MQTT is disconnected. Do not add a remote emergency-stop reset command until its physical-presence and authorization requirements are designed.
