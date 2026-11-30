@@ -238,7 +238,7 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
                 or RobotControlCommand.AutonomousStop or RobotControlCommand.PathwayStop
                 or RobotControlCommand.TerrainStop or RobotControlCommand.ManualIrrigationStop
                 or RobotControlCommand.NozzleSweepStop or RobotControlCommand.ManualTerrainStop
-                ? 5000 : 1500;
+                ? 10000 : 5000;
             var envelope = new
             {
                 version = 1,
