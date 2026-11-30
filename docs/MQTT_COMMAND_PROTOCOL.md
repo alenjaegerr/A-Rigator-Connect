@@ -116,7 +116,7 @@ Match the existing firmware validation: each duration is 0–60 seconds, repeat 
 
 ## Current firmware implementation
 
-The ESP32 dispatcher currently enables only `stop`, `forward`, `reverse`, `pump_on`, `pump_off`, and `heartbeat`. Other listed commands are protocol targets and must be rejected until their shared safety-aware execution paths are implemented. The firmware now requires the **ArduinoJson** library by Benoit Blanchon in addition to PubSubClient.
+The ESP32 exposes the shared robot-control handlers over both encrypted BLE GATT and MQTT: manual drive and steering, pump and irrigation, nozzle sweep, autonomous/pathway/terrain modes, irrigation profiles, hardware configuration, audio volume, LED output, motor-shield reset, factory reset, and connection-mode switching. BLE is a full local-control transport, not a provisioning-only channel. MQTT additionally validates command timestamps/TTLs, deduplicates command IDs, and queues bounded payloads before execution. The firmware requires the **ArduinoJson** library by Benoit Blanchon in addition to PubSubClient.
 
 ## Safety and execution rules
 
