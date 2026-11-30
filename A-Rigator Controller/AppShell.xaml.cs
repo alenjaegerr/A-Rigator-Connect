@@ -32,8 +32,10 @@ public partial class AppShell : Shell
         // refresh and manual-control heartbeat across all operating destinations.
         _dashboardViewModel = (DashboardViewModel)dashboardPage.BindingContext;
         _dashboardViewModel.RemoteWifiSetupRequested += async (_, _) => await BeginRemoteRobotSetupAsync();
-        _dashboardViewModel.RemoteModeSelectionRequested += async (_, _) => await BeginRemoteRobotSetupAsync();
-        _dashboardViewModel.LocalModeSelectionRequested += async (_, _) => await BeginLocalRobotSetupAsync();
+        _dashboardViewModel.RemoteModeSelectionRequested += async (_, _) =>
+            await _dashboardViewModel.SelectConnectionModeAsync(RobotConnectionMode.IoT);
+        _dashboardViewModel.LocalModeSelectionRequested += async (_, _) =>
+            await _dashboardViewModel.SelectConnectionModeAsync(RobotConnectionMode.BLE);
         _dashboardViewModel.ReconnectRequested += async (_, _) => await BeginReconnectFlowAsync();
 
         var hasCompletedSetup = Preferences.Get("arigator_setup_completed", false);
