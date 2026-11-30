@@ -13,8 +13,9 @@ using System.Text.Json.Serialization;
 namespace A_Rigator_Controller.Services;
 
 /// <summary>
-/// BLE transport for A-Rigator discovery, Wi-Fi scanning, and Wi-Fi credential
-/// provisioning over a bonded encrypted GATT characteristic. The BLE Just Works
+/// Full local-control and provisioning transport for A-Rigator. Robot commands,
+/// telemetry, Wi-Fi scanning, and Wi-Fi credential provisioning use encrypted GATT.
+/// The BLE Just Works
 /// pairing method does not provide MITM protection.
 /// </summary>
 public sealed class RobotProvisioningService : IRobotProvisioningService, IRobotTransport
