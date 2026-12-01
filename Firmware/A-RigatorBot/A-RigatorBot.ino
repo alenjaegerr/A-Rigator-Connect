@@ -33,7 +33,6 @@ bool mqttConfigured = false;
 static const unsigned long REMOTE_MANUAL_CONTROL_TIMEOUT_MS = 5000;
 volatile bool bleClientDisconnectedPending = false;
 volatile bool bleClientConnected = false;
-volatile bool bleConnectionLedPending = false;
 bool manualControlViaMqtt = false;
 static const unsigned long BOOT_POWER_SETTLE_MS = 1500;
 RobotWifiCredentialStore wifiCredentialStore;
@@ -142,7 +141,6 @@ int bleControlExpectedLength = -1;
 class RobotBleServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* server) override {
     bleClientConnected = true;
-    bleConnectionLedPending = true;
     Serial.println(">> BLE client connected.");
   }
 
@@ -808,13 +806,9 @@ uint8_t audioVolume = 25;
 bool ledOutputEnabled = false;
 bool ledManualOverride = false;
 unsigned long ledControllerStartedAt = 0;
-uint8_t ledConfirmationQueue = 0;
-bool ledConfirmationPulseActive = false;
-unsigned long ledConfirmationPulseStartedAt = 0;
-bool ledConfirmationGapActive = false;
-unsigned long ledConfirmationGapStartedAt = 0;
-static const unsigned long LED_CONFIRMATION_PULSE_MS = 120UL;
-static const unsigned long LED_CONFIRMATION_GAP_MS = 100UL;
+bool idleGatorLedPulseActive = false;
+unsigned long idleGatorLedPulseStartedAt = 0;
+static const unsigned long IDLE_GATOR_LED_PULSE_MS = 120UL;
 bool readyAnnouncementPending = false;
 unsigned long startupAnnouncementAt = 0;
 unsigned long idleSoundStartedAt = 0;
@@ -1451,9 +1445,10 @@ void setLedOutput(bool enabled) {
   digitalWrite(LED_MOSFET_PIN, enabled ? HIGH : LOW);
 }
 
-void requestLedConfirmationFlash() {
-  // Queue brief confirmations so closely spaced connection milestones are not lost.
-  if (ledConfirmationQueue < 5) ++ledConfirmationQueue;
+void requestIdleGatorLedPulse() {
+  // LEDs are reserved exclusively for the baby-alligator idle sound.
+  idleGatorLedPulseActive = true;
+  idleGatorLedPulseStartedAt = millis();
 }
 
 void serviceAudioAnnouncements() {
@@ -1511,7 +1506,7 @@ void serviceAudioAnnouncements() {
     if (idleSoundIntervalMs > 0 &&
         now - idleSoundStartedAt >= idleSoundIntervalMs) {
       playAudioTrack(8); // Idle gator quip: /mp3/0008.mp3
-      requestLedConfirmationFlash(); // One quiet visual cue synchronized with the squeak.
+      requestIdleGatorLedPulse(); // One brief flash synchronized with the baby-gator squeak.
       lastPersonalitySoundAt = now;
       idleSoundStartedAt = now;
       idleSoundIntervalMs = (unsigned long)random(
@@ -1525,49 +1520,16 @@ void serviceAudioAnnouncements() {
 void serviceLedIndications() {
   const unsigned long now = millis();
 
-  // Startup and safety states always keep the shared LED load off.
-  if (ledControllerStartedAt == 0 ||
-      now - ledControllerStartedAt < 1200UL ||
-      emergencyStopLatched) {
-    setLedOutput(false);
-    return;
-  }
+  // No connection/status/warning blink patterns. The only automatic LED
+  // indication is a short pulse requested by the baby-alligator idle sound.
   if (ledManualOverride) return;
-
-  // Repeated flashes are reserved for genuine warnings. Normal connection
-  // milestones receive one brief confirmation pulse.
-  if (lowBatteryWarningActive || obstacleWasDetected) {
-    setLedOutput((now % 1200UL) < 100UL);
-    return;
-  }
-
-  if (ledConfirmationPulseActive) {
-    if (now - ledConfirmationPulseStartedAt < LED_CONFIRMATION_PULSE_MS) {
+  if (idleGatorLedPulseActive) {
+    if (now - idleGatorLedPulseStartedAt < IDLE_GATOR_LED_PULSE_MS) {
       setLedOutput(true);
       return;
     }
-    ledConfirmationPulseActive = false;
-    ledConfirmationGapActive = true;
-    ledConfirmationGapStartedAt = now;
-    setLedOutput(false);
-    return;
+    idleGatorLedPulseActive = false;
   }
-
-  if (ledConfirmationGapActive) {
-    setLedOutput(false);
-    if (now - ledConfirmationGapStartedAt < LED_CONFIRMATION_GAP_MS) return;
-    ledConfirmationGapActive = false;
-  }
-
-  if (ledConfirmationQueue > 0) {
-    --ledConfirmationQueue;
-    ledConfirmationPulseActive = true;
-    ledConfirmationPulseStartedAt = now;
-    setLedOutput(true);
-    return;
-  }
-
-  // No decorative heartbeat: LEDs remain dark while the robot is idle.
   setLedOutput(false);
 }
 
@@ -2971,10 +2933,6 @@ void loop() {
   readBatteryVoltage();
   updateWaterLevelSensor();
   serviceAudioAnnouncements();
-  if (bleConnectionLedPending) {
-    bleConnectionLedPending = false;
-    requestLedConfirmationFlash();
-  }
   serviceLedIndications();
   const time_t currentEpoch = time(nullptr);
   const bool mqttTlsClockReady = currentEpoch >= NTP_VALID_EPOCH;
@@ -3069,7 +3027,6 @@ void loop() {
     }
   }
   if (stationConnected && !stationWasConnected) {
-    requestLedConfirmationFlash();
     Serial.printf(">> Router Wi-Fi connected. IP: %s\n",
                   WiFi.localIP().toString().c_str());
   } else if (!stationConnected && stationWasConnected) {
@@ -3082,7 +3039,6 @@ void loop() {
   stationWasConnected = stationConnected;
 
   const bool mqttConnectedNow = operatingMode == ROBOT_MODE_REMOTE && mqttManager.connected();
-  if (mqttConnectedNow && !mqttWasConnected) requestLedConfirmationFlash();
   mqttWasConnected = mqttConnectedNow;
 
   serviceControlLinkSafety();
