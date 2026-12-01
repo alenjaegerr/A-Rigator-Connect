@@ -561,7 +561,9 @@ public sealed class PairingViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            WifiScanStatusMessage = "We couldn't find Wi-Fi networks. Check that A-Rigator is nearby and try again.";
+            WifiScanStatusMessage = ex is InvalidOperationException or TimeoutException
+                ? ex.Message
+                : "We couldn't find Wi-Fi networks. Check that A-Rigator is nearby and try again.";
         }
         finally
         {
