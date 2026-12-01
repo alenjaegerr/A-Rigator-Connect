@@ -33,12 +33,14 @@ bool mqttConfigured = false;
 static const unsigned long REMOTE_MANUAL_CONTROL_TIMEOUT_MS = 5000;
 volatile bool bleClientDisconnectedPending = false;
 volatile bool bleClientConnected = false;
+volatile bool bleConnectionLedPending = false;
 bool manualControlViaMqtt = false;
 static const unsigned long BOOT_POWER_SETTLE_MS = 1500;
 RobotWifiCredentialStore wifiCredentialStore;
 RobotWifiCredentials savedWifiCredentials;
 bool savedWifiCredentialsAvailable = false;
 bool stationWasConnected = false;
+bool mqttWasConnected = false;
 bool ntpSyncConfirmed = false;
 unsigned long lastNtpDiagnosticAt = 0;
 static const unsigned long NTP_DIAGNOSTIC_INTERVAL_MS = 5000;
@@ -140,6 +142,7 @@ int bleControlExpectedLength = -1;
 class RobotBleServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* server) override {
     bleClientConnected = true;
+    bleConnectionLedPending = true;
     Serial.println(">> BLE client connected.");
   }
 
@@ -805,6 +808,13 @@ uint8_t audioVolume = 25;
 bool ledOutputEnabled = false;
 bool ledManualOverride = false;
 unsigned long ledControllerStartedAt = 0;
+uint8_t ledConfirmationQueue = 0;
+bool ledConfirmationPulseActive = false;
+unsigned long ledConfirmationPulseStartedAt = 0;
+bool ledConfirmationGapActive = false;
+unsigned long ledConfirmationGapStartedAt = 0;
+static const unsigned long LED_CONFIRMATION_PULSE_MS = 120UL;
+static const unsigned long LED_CONFIRMATION_GAP_MS = 100UL;
 bool readyAnnouncementPending = false;
 unsigned long startupAnnouncementAt = 0;
 unsigned long idleSoundStartedAt = 0;
@@ -1440,6 +1450,11 @@ void setLedOutput(bool enabled) {
   digitalWrite(LED_MOSFET_PIN, enabled ? HIGH : LOW);
 }
 
+void requestLedConfirmationFlash() {
+  // Queue brief confirmations so closely spaced connection milestones are not lost.
+  if (ledConfirmationQueue < 5) ++ledConfirmationQueue;
+}
+
 void serviceAudioAnnouncements() {
   const unsigned long now = millis();
 
@@ -1486,6 +1501,7 @@ void serviceAudioAnnouncements() {
         (lastPersonalitySoundAt == 0 ||
          now - lastPersonalitySoundAt >= IDLE_SOUND_REPEAT_MS)) {
       playAudioTrack(8); // Idle gator quip: /mp3/0008.mp3
+      requestLedConfirmationFlash(); // One quiet visual cue synchronized with the squeak.
       lastPersonalitySoundAt = now;
     }
   }
@@ -1494,108 +1510,50 @@ void serviceAudioAnnouncements() {
 void serviceLedIndications() {
   const unsigned long now = millis();
 
-  // Keep the strips electrically off throughout boot and briefly after the
-  // startup banner. This avoids adding LED load while peripherals/radios settle.
+  // Startup and safety states always keep the shared LED load off.
   if (ledControllerStartedAt == 0 ||
-      now - ledControllerStartedAt < 1200UL) {
-    setLedOutput(false);
-    return;
-  }
-
-  if (emergencyStopLatched) {
+      now - ledControllerStartedAt < 1200UL ||
+      emergencyStopLatched) {
     setLedOutput(false);
     return;
   }
   if (ledManualOverride) return;
 
-  // One MOSFET controls the shared LED load. Use low-duty binary status pulses
-  // rather than continuous illumination or rapid 50%-duty flashing. The phase
-  // clock resets only when the selected status changes.
-  enum LedPattern : uint8_t {
-    LED_PATTERN_OFF = 0,
-    LED_PATTERN_WARNING,
-    LED_PATTERN_IRRIGATION,
-    LED_PATTERN_BLE_PAIRING,
-    LED_PATTERN_WIFI,
-    LED_PATTERN_MQTT,
-    LED_PATTERN_CONNECTED,
-    LED_PATTERN_MOVEMENT
-  };
-
-  LedPattern pattern = LED_PATTERN_OFF;
+  // Repeated flashes are reserved for genuine warnings. Normal connection
+  // milestones receive one brief confirmation pulse.
   if (lowBatteryWarningActive || obstacleWasDetected) {
-    pattern = LED_PATTERN_WARNING;
-  } else if (irrigationSequenceActive) {
-    pattern = LED_PATTERN_IRRIGATION;
-  } else if (operatingMode == ROBOT_MODE_LOCAL && bleStackActive && !bleClientConnected) {
-    pattern = LED_PATTERN_BLE_PAIRING;
-  } else if (operatingMode == ROBOT_MODE_REMOTE && WiFi.status() != WL_CONNECTED) {
-    pattern = LED_PATTERN_WIFI;
-  } else if (operatingMode == ROBOT_MODE_REMOTE &&
-             WiFi.status() == WL_CONNECTED && !mqttManager.connected()) {
-    pattern = LED_PATTERN_MQTT;
-  } else if (operatingMode == ROBOT_MODE_REMOTE && mqttManager.connected()) {
-    pattern = LED_PATTERN_CONNECTED;
-  } else if (manualMotorDir == CMD_CW || manualMotorDir == CMD_CCW ||
-             (currentMode == MODE_AUTONOMOUS && activeAutonomousMode != AUTO_NONE)) {
-    pattern = LED_PATTERN_MOVEMENT;
+    setLedOutput((now % 1200UL) < 100UL);
+    return;
   }
 
-  static LedPattern previousPattern = LED_PATTERN_OFF;
-  static unsigned long patternStartedAt = 0;
-  if (pattern != previousPattern) {
-    previousPattern = pattern;
-    patternStartedAt = now;
-  }
-
-  if (pattern == LED_PATTERN_OFF) {
+  if (ledConfirmationPulseActive) {
+    if (now - ledConfirmationPulseStartedAt < LED_CONFIRMATION_PULSE_MS) {
+      setLedOutput(true);
+      return;
+    }
+    ledConfirmationPulseActive = false;
+    ledConfirmationGapActive = true;
+    ledConfirmationGapStartedAt = now;
     setLedOutput(false);
     return;
   }
 
-  const unsigned long elapsed = now - patternStartedAt;
-  unsigned long cycleMs = 1000UL;
-  bool outputOn = false;
-
-  switch (pattern) {
-    case LED_PATTERN_WARNING:
-      // Short, distinct warning flashes; approximately 33% duty cycle.
-      cycleMs = 270UL;
-      outputOn = (elapsed % cycleMs) < 90UL;
-      break;
-    case LED_PATTERN_IRRIGATION:
-      // One brief indication per second; avoids continuous LED load.
-      cycleMs = 1000UL;
-      outputOn = (elapsed % cycleMs) < 100UL;
-      break;
-    case LED_PATTERN_BLE_PAIRING:
-      cycleMs = 1200UL;
-      outputOn = (elapsed % cycleMs) < 100UL;
-      break;
-    case LED_PATTERN_WIFI:
-      cycleMs = 1000UL;
-      outputOn = (elapsed % cycleMs) < 100UL;
-      break;
-    case LED_PATTERN_MQTT:
-      cycleMs = 700UL;
-      outputOn = (elapsed % cycleMs) < 100UL;
-      break;
-    case LED_PATTERN_CONNECTED: {
-      // Two short pulses followed by a longer quiet interval.
-      const unsigned long position = elapsed % 1500UL;
-      outputOn = position < 100UL || (position >= 250UL && position < 350UL);
-      break;
-    }
-    case LED_PATTERN_MOVEMENT:
-      cycleMs = 1000UL;
-      outputOn = (elapsed % cycleMs) < 80UL;
-      break;
-    default:
-      outputOn = false;
-      break;
+  if (ledConfirmationGapActive) {
+    setLedOutput(false);
+    if (now - ledConfirmationGapStartedAt < LED_CONFIRMATION_GAP_MS) return;
+    ledConfirmationGapActive = false;
   }
 
-  setLedOutput(outputOn);
+  if (ledConfirmationQueue > 0) {
+    --ledConfirmationQueue;
+    ledConfirmationPulseActive = true;
+    ledConfirmationPulseStartedAt = now;
+    setLedOutput(true);
+    return;
+  }
+
+  // No decorative heartbeat: LEDs remain dark while the robot is idle.
+  setLedOutput(false);
 }
 
 void readBatteryVoltage() {
@@ -2998,6 +2956,10 @@ void loop() {
   readBatteryVoltage();
   updateWaterLevelSensor();
   serviceAudioAnnouncements();
+  if (bleConnectionLedPending) {
+    bleConnectionLedPending = false;
+    requestLedConfirmationFlash();
+  }
   serviceLedIndications();
   const time_t currentEpoch = time(nullptr);
   const bool mqttTlsClockReady = currentEpoch >= NTP_VALID_EPOCH;
@@ -3092,6 +3054,7 @@ void loop() {
     }
   }
   if (stationConnected && !stationWasConnected) {
+    requestLedConfirmationFlash();
     Serial.printf(">> Router Wi-Fi connected. IP: %s\n",
                   WiFi.localIP().toString().c_str());
   } else if (!stationConnected && stationWasConnected) {
@@ -3102,6 +3065,10 @@ void loop() {
     Serial.println(">> Router Wi-Fi disconnected. ESP32 will attempt to reconnect.");
   }
   stationWasConnected = stationConnected;
+
+  const bool mqttConnectedNow = operatingMode == ROBOT_MODE_REMOTE && mqttManager.connected();
+  if (mqttConnectedNow && !mqttWasConnected) requestLedConfirmationFlash();
+  mqttWasConnected = mqttConnectedNow;
 
   serviceControlLinkSafety();
   enforceRemoteManualControlTimeout();
