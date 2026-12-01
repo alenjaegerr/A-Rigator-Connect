@@ -463,7 +463,7 @@ class WifiScanCommandCallbacks : public BLECharacteristicCallbacks {
       }
 
       // Start a fresh scan only when the previous scan has fully completed.
-      bleWifiScanJson = "{\\"networks\\":[]}";
+      bleWifiScanJson = "{\"networks\":[]}";
       bleWifiScanRequested = true;
       characteristic->setValue("SCANNING");
       return;
