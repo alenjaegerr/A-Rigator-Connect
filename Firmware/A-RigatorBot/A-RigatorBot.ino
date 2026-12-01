@@ -7,7 +7,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.0"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.02-led-power-save"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.02-random-idle-personality"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -818,11 +818,12 @@ static const unsigned long LED_CONFIRMATION_GAP_MS = 100UL;
 bool readyAnnouncementPending = false;
 unsigned long startupAnnouncementAt = 0;
 unsigned long idleSoundStartedAt = 0;
+unsigned long idleSoundIntervalMs = 0;
 unsigned long lastPersonalitySoundAt = 0;
 bool wasRobotMoving = false;
 bool wasAutonomousIrrigating = false;
-static const unsigned long IDLE_SOUND_DELAY_MS = 90000UL;
-static const unsigned long IDLE_SOUND_REPEAT_MS = 180000UL;
+static const unsigned long IDLE_SOUND_MIN_INTERVAL_MS = 15000UL;
+static const unsigned long IDLE_SOUND_MAX_INTERVAL_MS = 60000UL;
 static const unsigned long MOVEMENT_SOUND_COOLDOWN_MS = 45000UL;
 static const unsigned long IRRIGATION_CHATTER_INTERVAL_MS = 75000UL;
 float batteryVoltage = 0.0f;
@@ -1495,14 +1496,28 @@ void serviceAudioAnnouncements() {
       !emergencyStopLatched;
   if (!idle) {
     idleSoundStartedAt = 0;
+    idleSoundIntervalMs = 0;
   } else {
-    if (idleSoundStartedAt == 0) idleSoundStartedAt = now;
-    if (now - idleSoundStartedAt >= IDLE_SOUND_DELAY_MS &&
-        (lastPersonalitySoundAt == 0 ||
-         now - lastPersonalitySoundAt >= IDLE_SOUND_REPEAT_MS)) {
+    // Choose a fresh idle interval each time the robot settles into idle and
+    // after every quip. Arduino-ESP32 random() is backed by the ESP32 RNG.
+    if (idleSoundStartedAt == 0) {
+      idleSoundStartedAt = now;
+      idleSoundIntervalMs = (unsigned long)random(
+        (long)IDLE_SOUND_MIN_INTERVAL_MS,
+        (long)IDLE_SOUND_MAX_INTERVAL_MS + 1L
+      );
+    }
+
+    if (idleSoundIntervalMs > 0 &&
+        now - idleSoundStartedAt >= idleSoundIntervalMs) {
       playAudioTrack(8); // Idle gator quip: /mp3/0008.mp3
       requestLedConfirmationFlash(); // One quiet visual cue synchronized with the squeak.
       lastPersonalitySoundAt = now;
+      idleSoundStartedAt = now;
+      idleSoundIntervalMs = (unsigned long)random(
+        (long)IDLE_SOUND_MIN_INTERVAL_MS,
+        (long)IDLE_SOUND_MAX_INTERVAL_MS + 1L
+      );
     }
   }
 }
