@@ -270,19 +270,36 @@ void serviceBleWifiProvisioning() {
 }
 
 void serviceBleWifiScan() {
+  // Guard partial BLE initialization before touching the GATT characteristic.
+  if (bleWifiScanCharacteristic == nullptr) {
+    bleWifiScanRequested = false;
+    bleWifiScanRunning = false;
+    return;
+  }
+
   if (bleWifiScanRequested && !bleWifiScanRunning) {
     bleWifiScanRequested = false;
+
+    if (wifiProvisioningInProgress) {
+      bleWifiScanCharacteristic->setValue("ERROR:BUSY");
+      return;
+    }
+
     // Local Mode normally powers Wi-Fi down; briefly enable station mode for scanning.
     if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+
+    // Asynchronous scans normally return WIFI_SCAN_RUNNING; only the explicit
+    // failure code means the request could not be started.
     const int result = WiFi.scanNetworks(true, true);
     if (result == WIFI_SCAN_FAILED) {
-      bleWifiScanCharacteristic->setValue("ERROR");
-      if (operatingMode == ROBOT_MODE_LOCAL && !wifiProvisioningInProgress)
+      bleWifiScanCharacteristic->setValue("ERROR:START");
+      if (operatingMode == ROBOT_MODE_LOCAL)
         WiFi.mode(WIFI_OFF);
-    } else {
-      bleWifiScanRunning = true;
-      bleWifiScanCharacteristic->setValue("SCANNING");
+      return;
     }
+
+    bleWifiScanRunning = true;
+    bleWifiScanCharacteristic->setValue("SCANNING");
   }
 
   if (!bleWifiScanRunning) return;
@@ -291,7 +308,7 @@ void serviceBleWifiScan() {
   if (count == WIFI_SCAN_RUNNING) return;
 
   if (count == WIFI_SCAN_FAILED) {
-    bleWifiScanCharacteristic->setValue("ERROR");
+    bleWifiScanCharacteristic->setValue("ERROR:SCAN");
   } else {
     String json = "{\"networks\":[";
     int addedNetworks = 0;
@@ -320,7 +337,7 @@ void serviceBleWifiScan() {
   bleWifiScanRunning = false;
   // Local Mode may briefly enable the station radio for a network scan, but
   // it must return to Wi-Fi OFF immediately afterward.
-  if (operatingMode == ROBOT_MODE_LOCAL && !wifiProvisioningInProgress)
+  if (operatingMode == ROBOT_MODE_LOCAL)
     WiFi.mode(WIFI_OFF);
 }
 
@@ -436,8 +453,17 @@ class WifiScanCommandCallbacks : public BLECharacteristicCallbacks {
     const String command = characteristic->getValue();
 
     if (command == "SCAN" || command == "scan") {
-      // Start a fresh scan and clear any previous payload.
-      bleWifiScanJson = "{\"networks\":[]}";
+      if (bleWifiScanCharacteristic == nullptr) {
+        characteristic->setValue("ERROR:UNAVAILABLE");
+        return;
+      }
+      if (wifiProvisioningInProgress || bleWifiScanRequested || bleWifiScanRunning) {
+        characteristic->setValue("ERROR:BUSY");
+        return;
+      }
+
+      // Start a fresh scan only when the previous scan has fully completed.
+      bleWifiScanJson = "{\\"networks\\":[]}";
       bleWifiScanRequested = true;
       characteristic->setValue("SCANNING");
       return;
