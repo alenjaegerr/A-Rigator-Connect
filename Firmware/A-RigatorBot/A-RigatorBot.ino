@@ -7,7 +7,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.0"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.11.30-ble-always-on-recovery"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.02-led-power-save"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
