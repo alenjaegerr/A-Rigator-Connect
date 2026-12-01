@@ -488,13 +488,20 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
     public async Task<string> GetConnectedRobotHardwareIdAsync(
         CancellationToken cancellationToken = default)
     {
-        if (_connectedDevice is null)
+        var device = _connectedDevice;
+        if (device is null || device.State != DeviceState.Connected)
             throw new InvalidOperationException("Connect to A-Rigator over Bluetooth first.");
 
         await _gattLock.WaitAsync(cancellationToken);
         try
         {
-            var service = await _connectedDevice.GetServiceAsync(ProvisioningServiceUuid, cancellationToken);
+            if (device.State != DeviceState.Connected)
+                throw new InvalidOperationException("Bluetooth connection was lost. Reconnect to A-Rigator and try again.");
+
+            var service = await device.GetServiceAsync(ProvisioningServiceUuid, cancellationToken);
+            if (service is null)
+                throw new InvalidOperationException("A-Rigator's provisioning service was not discovered. Reconnect and try again.");
+
             var characteristic = await service.GetCharacteristicAsync(
                 Guid.Parse("7a1c0008-8f2d-4b6a-9c31-4a5249474154"), cancellationToken);
             if (characteristic is null)
@@ -516,14 +523,23 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
     public async Task<IReadOnlyList<RobotWifiNetwork>> ScanWifiNetworksAsync(
         CancellationToken cancellationToken = default)
     {
-        if (_connectedDevice is null)
+        var device = _connectedDevice;
+        if (device is null || device.State != DeviceState.Connected)
             throw new InvalidOperationException("Connect to A-Rigator over Bluetooth before scanning for Wi-Fi.");
 
         await _gattLock.WaitAsync(cancellationToken);
         try
         {
             SetState(RobotProvisioningState.ScanningForNetworks);
-            var service = await _connectedDevice.GetServiceAsync(ProvisioningServiceUuid, cancellationToken);
+
+            if (device.State != DeviceState.Connected)
+                throw new InvalidOperationException("Bluetooth connection was lost. Reconnect to A-Rigator before scanning.");
+
+            var service = await device.GetServiceAsync(ProvisioningServiceUuid, cancellationToken);
+            if (service is null)
+                throw new InvalidOperationException(
+                    "A-Rigator's provisioning service was not discovered. Disconnect, reconnect, and try again.");
+
             var characteristic = await service.GetCharacteristicAsync(WifiScanCharacteristicUuid, cancellationToken);
             if (characteristic is null)
                 throw new InvalidOperationException("This A-Rigator firmware does not support BLE Wi-Fi scanning yet.");
