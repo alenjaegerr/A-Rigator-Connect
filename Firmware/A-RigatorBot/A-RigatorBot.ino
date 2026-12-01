@@ -7,7 +7,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.0"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.02-random-idle-personality"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.02-random-idle-personality-15-120s"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -823,7 +823,7 @@ unsigned long lastPersonalitySoundAt = 0;
 bool wasRobotMoving = false;
 bool wasAutonomousIrrigating = false;
 static const unsigned long IDLE_SOUND_MIN_INTERVAL_MS = 15000UL;
-static const unsigned long IDLE_SOUND_MAX_INTERVAL_MS = 60000UL;
+static const unsigned long IDLE_SOUND_MAX_INTERVAL_MS = 120000UL;
 static const unsigned long MOVEMENT_SOUND_COOLDOWN_MS = 45000UL;
 static const unsigned long IRRIGATION_CHATTER_INTERVAL_MS = 75000UL;
 float batteryVoltage = 0.0f;
