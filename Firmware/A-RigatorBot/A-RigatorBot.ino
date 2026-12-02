@@ -1696,6 +1696,7 @@ bool setMusicTrack(int track) {
   selectedMusicTrack = (uint8_t)track;
   if (track == 0) {
     if (audioAvailable) audioPlayer.stop();
+    playAudioTrack(SFX_FUNNY_CONFIRMATION);
     return true;
   }
   if (!audioAvailable) return false;
