@@ -206,6 +206,24 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
     public Task SetLedOutputAsync(bool enabled, CancellationToken cancellationToken = default) =>
         PublishCommandAsync("led_output", new { enabled }, null, cancellationToken);
 
+    public Task SetMusicTrackAsync(int track, CancellationToken cancellationToken = default)
+    {
+        if (track is < 0 or > 10) throw new ArgumentOutOfRangeException(nameof(track));
+        return PublishCommandAsync("music_track", new { track }, null, cancellationToken);
+    }
+
+    public Task SetLedEffectAsync(string effect, CancellationToken cancellationToken = default)
+    {
+        var normalized = effect?.Trim().ToLowerInvariant() switch
+        {
+            "solid" => "solid",
+            "pulse" => "pulse",
+            "flash" => "flash",
+            _ => "off"
+        };
+        return PublishCommandAsync("led_effect", new { effect = normalized }, null, cancellationToken);
+    }
+
     public Task ApplyHardwareConfigurationAsync(RobotHardwareConfiguration configuration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(configuration);
