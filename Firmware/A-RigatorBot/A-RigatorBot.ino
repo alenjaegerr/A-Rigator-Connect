@@ -1265,6 +1265,9 @@ void publishBleTelemetryIfDue() {
   if (waterSensorValid) doc["waterDistanceCm"] = waterDistanceCm;
   doc["waterLevelPercent"] = waterSensorValid ? waterLevelPercent : 0.0f;
   doc["audioVolume"] = audioVolume;
+  doc["musicTrack"] = selectedMusicTrack;
+  doc["musicFileNumber"] = selectedMusicTrack == 0 ? 0 :
+      (MUSIC_ROOT_FIRST_FILE + selectedMusicTrack - 1);
   doc["ledOutputEnabled"] = ledOutputEnabled;
   doc["obstacleStopThresholdCm"] = OBSTACLE_STOP_CM;
   doc["manualControlTimeoutMs"] = REMOTE_MANUAL_CONTROL_TIMEOUT_MS;
@@ -1292,7 +1295,8 @@ void publishBleTelemetryIfDue() {
       "waterSensorValid", "waterDistanceCm", "waterLevelPercent",
       "obstacleDistanceCm", "obstacleEchoDetected", "obstacleDetected",
       "obstacleStopThresholdCm", "manualControlTimeoutMs",
-      "lineGpio14", "lineGpio27", "audioVolume", "ledOutputEnabled"
+      "lineGpio14", "lineGpio27", "audioVolume", "musicTrack",
+      "musicFileNumber", "ledOutputEnabled"
     };
     for (const char* field : bleFields) {
       if (doc.containsKey(field)) bleDoc[field] = doc[field];
