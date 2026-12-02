@@ -34,6 +34,8 @@ bool mqttConfigured = false;
 static const unsigned long REMOTE_MANUAL_CONTROL_TIMEOUT_MS = 5000;
 volatile bool bleClientDisconnectedPending = false;
 volatile bool bleClientConnected = false;
+volatile bool bleConnectedAudioPending=false;
+volatile bool bleDisconnectedAudioPending=false;
 bool manualControlViaMqtt = false;
 static const unsigned long BOOT_POWER_SETTLE_MS = 1500;
 RobotWifiCredentialStore wifiCredentialStore;
@@ -944,8 +946,6 @@ enum RobotSoundEffect : uint8_t {
 };
 static const uint16_t MUSIC_ROOT_FIRST_FILE=24;
 static const uint8_t MUSIC_TRACK_COUNT=10;
-volatile bool bleConnectedAudioPending=false;
-volatile bool bleDisconnectedAudioPending=false;
 bool waterLowAudioWarningActive=false;
 bool victoryAudioPending=false;
 unsigned long victoryAudioDueAt=0;
