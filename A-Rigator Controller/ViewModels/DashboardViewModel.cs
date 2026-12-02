@@ -18,6 +18,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private readonly IWifiSettingsService _wifiSettingsService;
     private readonly IrrigationProfileService _irrigationProfileService;
     private readonly IRobotExperienceSettingsService _experienceSettingsService;
+    private readonly IAccountService _accountService;
     private bool _loadingExperienceSettings;
     private int _selectedMusicTrackIndex;
     private string _selectedLedEffect = "Off";
@@ -50,13 +51,15 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         IUserProfileService userProfileService,
         IWifiSettingsService wifiSettingsService,
         IrrigationProfileService irrigationProfileService,
-        IRobotExperienceSettingsService experienceSettingsService)
+        IRobotExperienceSettingsService experienceSettingsService,
+        IAccountService accountService)
     {
         _communicationService = communicationService;
         _userProfileService = userProfileService;
         _wifiSettingsService = wifiSettingsService;
         _irrigationProfileService = irrigationProfileService;
         _experienceSettingsService = experienceSettingsService;
+        _accountService = accountService;
         var savedExperienceSettings = _experienceSettingsService.LoadLocal();
         _selectedMusicTrackIndex = Math.Clamp(savedExperienceSettings.MusicTrack, 0, 10);
         _selectedLedEffect = RobotExperienceSettings.NormalizeLedEffect(savedExperienceSettings.LedEffect);
@@ -469,7 +472,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool CanTerrainIrrigationControl => CanControl && IsAutonomous && IsTerrainModeActive;
 
-    public bool CanStartPartyMode => CanControl && !IsAutonomous && !_isManualTerrainModeActive && !_pumpRequested && _activeMotorCommand is null && !_isNozzleSweepActive;
+    public bool CanStartPartyMode => CanControl && _latestStatus?.EmergencyStopLatched != true && !IsAutonomous && !_isManualTerrainModeActive && !_pumpRequested && _activeMotorCommand is null && !_isNozzleSweepActive;
 
     public bool IsPartySequenceRunning => _isPartySequenceRunning;
 
@@ -1412,11 +1415,6 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         (NozzleSweepStopCommand as Command)?.ChangeCanExecute();
         (StopCommand as Command)?.ChangeCanExecute();
         (PumpOnCommand as Command)?.ChangeCanExecute();
-        (NozzleSweepLeftCommand as Command)?.ChangeCanExecute();
-        (NozzleSweepBackCommand as Command)?.ChangeCanExecute();
-        (NozzleSweepRightCommand as Command)?.ChangeCanExecute();
-        (NozzleSweepFullCommand as Command)?.ChangeCanExecute();
-        (NozzleSweepStopCommand as Command)?.ChangeCanExecute();
         (PumpOffCommand as Command)?.ChangeCanExecute();
         (ResetShieldCommand as Command)?.ChangeCanExecute();
         (RefreshCommand as Command)?.ChangeCanExecute();
@@ -1486,7 +1484,6 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         }
         finally
         {
-            _isPartySequenceRunning = false;
             NotifyControlStateChanged();
         }
     }
@@ -1513,6 +1510,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     {
         try
         {
+            try { await _accountService.InitializeSessionAsync(); } catch { }
             var settings = await _experienceSettingsService.LoadAsync();
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
