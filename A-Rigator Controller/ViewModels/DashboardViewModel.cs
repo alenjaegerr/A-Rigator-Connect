@@ -37,7 +37,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _partySequenceCancellation;
     private bool _isPartySequenceRunning;
     private string _terrainBiasStatus = "Not active";
-    private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "Song 01", "Song 02", "Song 03", "Song 04", "Song 05", "Song 06", "Song 07", "Song 08", "Song 09", "Song 10" };
+    private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "24K Magic — Bruno Mars · 0024.mp3", "Track 02 · 0025.mp3 (title pending)", "Track 03 · 0026.mp3 (title pending)", "Track 04 · 0027.mp3 (title pending)", "Track 05 · 0028.mp3 (title pending)", "Track 06 · 0029.mp3 (title pending)", "Track 07 · 0030.mp3 (title pending)", "Track 08 · 0031.mp3 (title pending)", "Track 09 · 0032.mp3 (title pending)", "Track 10 · 0033.mp3 (title pending)" };
     private static readonly IReadOnlyList<string> LedEffectOptions = new[] { "Off", "Solid", "Pulse", "Flash" };
     private readonly SemaphoreSlim _commandLock = new(1, 1);
     private readonly SemaphoreSlim _statusLock = new(1, 1);
@@ -1664,7 +1664,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         {
             await _communicationService.SetMusicTrackAsync(SelectedMusicTrackIndex);
             await _communicationService.SetLedEffectAsync(SelectedLedEffect);
-            Message = $"Party track {SelectedMusicTrackIndex:00} is playing.";
+            Message = $"{MusicTrackOptions[SelectedMusicTrackIndex]} is playing.";
         }
         catch (Exception ex)
         {
@@ -1695,7 +1695,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             SelectedMusicTrackIndex = track;
             await _communicationService.SetMusicTrackAsync(track);
             await _communicationService.SetLedEffectAsync("Pulse");
-            Message = $"Party sequence running · Random track {track:00} · Pulsing LEDs";
+            Message = $"Party sequence running · {MusicTrackOptions[track]} · Pulsing LEDs";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
