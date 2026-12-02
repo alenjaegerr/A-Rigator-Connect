@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.1"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-battery-idle-audio"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-alerts-critical-4v9"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -963,13 +963,12 @@ bool batterySerialMonitorEnabled = false;
 unsigned long lastBatterySerialPrintAt = 0;
 static const unsigned long BATTERY_SERIAL_PRINT_INTERVAL_MS = 1000;
 static const float BATTERY_DIVIDER_RATIO = 5.0f; // Standard 0-25V sensor module
-// 2S LiFePO4 pack: nominal 6.4V, full 7.2-7.3V, BMS over-discharge
-// protection around 5.0V. Warn below normal operating voltage, with the
-// critical alert still above the BMS cutoff. Verify sensor calibration under load.
+// User-calibrated 2S LiFePO4 alert thresholds. Verify the voltage sensor
+// against a multimeter under load and confirm the pack BMS cutoff separately.
 static const float BATTERY_LOW_WARNING_V = 5.6f;
-static const float BATTERY_CRITICAL_V = 5.2f;
+static const float BATTERY_CRITICAL_V = 4.9f;
 static const float BATTERY_LOW_CLEAR_V = 5.8f;
-static const float BATTERY_CRITICAL_CLEAR_V = 5.4f;
+static const float BATTERY_CRITICAL_CLEAR_V = 5.1f;
 static const bool BATTERY_CRITICAL_STOP_ENABLED = false; // Enable only after meter calibration
 static const unsigned long BATTERY_WARNING_REPEAT_MS = 60000;
 bool lowBatteryWarningActive = false;
