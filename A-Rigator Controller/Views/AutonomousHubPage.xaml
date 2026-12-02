@@ -61,6 +61,8 @@
                 </VerticalStackLayout>
             </Border>
 
+            <views:ExperienceSettingsView />
+
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=#FFF3DA, Dark=#342B1B}" Stroke="{AppThemeBinding Light=#E8C16D, Dark=#80652F}" StrokeShape="RoundRectangle 14">
                 <VerticalStackLayout Spacing="6">
                     <Label Text="CURRENT FIRMWARE CAPABILITY" FontSize="11" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
