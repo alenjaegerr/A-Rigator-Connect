@@ -364,6 +364,11 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
             if (commandBytes.Length > 240)
                 throw new InvalidOperationException("The BLE command payload is too large.");
 
+            using var commandDocument = JsonDocument.Parse(envelope);
+            var commandId = commandDocument.RootElement.GetProperty("commandId").GetString();
+            var wireCommand = commandDocument.RootElement.GetProperty("command").GetString();
+            var isFactoryReset = string.Equals(wireCommand, "factory_reset", StringComparison.Ordinal);
+
             await commandCharacteristic.WriteAsync(
                 Encoding.ASCII.GetBytes($"BEGIN:{commandBytes.Length}"), cancellationToken);
             for (var offset = 0; offset < commandBytes.Length; offset += 12)
@@ -386,32 +391,73 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
                 return;
             }
 
-            using var document = JsonDocument.Parse(envelope);
-            var commandId = document.RootElement.GetProperty("commandId").GetString();
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(4);
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(isFactoryReset ? 2 : 4);
             while (DateTimeOffset.UtcNow < deadline)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await Task.Delay(120, cancellationToken);
-                var read = await ackCharacteristic!.ReadAsync(cancellationToken);
-                using var ackDocument = JsonDocument.Parse(Encoding.UTF8.GetString(read.data));
-                var root = ackDocument.RootElement;
-                var ackId = root.TryGetProperty("commandId", out var idElement) ? idElement.GetString() : null;
-                if (!string.Equals(commandId, ackId, StringComparison.Ordinal))
+                await Task.Delay(isFactoryReset ? 60 : 120, cancellationToken);
+
+                // The ESP32 writes the accepted acknowledgement immediately before
+                // rebooting. A just-written GATT characteristic can briefly read
+                // as empty or contain a partially updated value; keep polling
+                // instead of treating that transient read as command failure.
+                byte[] ackBytes;
+                try
+                {
+                    var read = await ackCharacteristic!.ReadAsync(cancellationToken);
+                    ackBytes = read.data;
+                }
+                catch (Exception) when (isFactoryReset &&
+                    _connectedDevice?.State != DeviceState.Connected)
+                {
+                    break;
+                }
+
+                if (ackBytes.Length == 0)
                     continue;
 
-                var status = root.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null;
-                var message = root.TryGetProperty("message", out var messageElement) ? messageElement.GetString() : null;
-                var wireCommand = document.RootElement.GetProperty("command").GetString();
-                var acceptsTransition = wireCommand is "factory_reset" or "switch_local" or "switch_remote";
-                if (!string.Equals(status, "executed", StringComparison.OrdinalIgnoreCase) &&
-                    !(acceptsTransition && string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException(message ?? "A-Rigator rejected the Bluetooth command.");
-                SetTransportState(ConnectionState.Connected);
-                return;
+                JsonDocument ackDocument;
+                try
+                {
+                    ackDocument = JsonDocument.Parse(Encoding.UTF8.GetString(ackBytes));
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+
+                using (ackDocument)
+                {
+                    var root = ackDocument.RootElement;
+                    var ackId = root.TryGetProperty("commandId", out var idElement) ? idElement.GetString() : null;
+                    if (!string.Equals(commandId, ackId, StringComparison.Ordinal))
+                        continue;
+
+                    var status = root.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null;
+                    var message = root.TryGetProperty("message", out var messageElement) ? messageElement.GetString() : null;
+                    var acceptsTransition = wireCommand is "factory_reset" or "switch_local" or "switch_remote";
+                    if (!string.Equals(status, "executed", StringComparison.OrdinalIgnoreCase) &&
+                        !(acceptsTransition && string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidOperationException(message ?? "A-Rigator rejected the Bluetooth command.");
+
+                    if (isFactoryReset)
+                    {
+                        // A-Rigator is expected to drop BLE while rebooting.
+                        // Do not attempt a follow-up read or reconnect handshake.
+                        _connectedDevice = null;
+                        SetTransportState(ConnectionState.Disconnected);
+                    }
+                    else
+                    {
+                        SetTransportState(ConnectionState.Connected);
+                    }
+                    return;
+                }
             }
 
-            throw new TimeoutException("A-Rigator did not acknowledge the Bluetooth command.");
+            throw new TimeoutException(isFactoryReset
+                ? "A-Rigator did not confirm acceptance of the factory-reset command over Bluetooth."
+                : "A-Rigator did not acknowledge the Bluetooth command.");
         }
         catch
         {
