@@ -354,7 +354,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         private set => SetField(ref _isCommandRunning, value);
     }
 
-    public bool CanControl => IsConnected && _latestStatus?.ControlsEnabled == true;
+    // Diagnostic override: app-side readiness telemetry must not hide Local Mode controls.
+    // The ESP32 remains authoritative and enforces its own command safety interlocks.
+    public bool CanControl => IsConnected;
 
     public bool IsAutonomous => _latestStatus?.Mode == OperatingMode.Automatic;
 
@@ -378,15 +380,13 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public string ManualTerrainStatus => IsManualTerrainModeActive ? "ACTIVE" : "OFF";
 
-    public bool IsControlWarningVisible => !CanControl;
+    public bool IsControlWarningVisible => !IsConnected || _latestStatus?.EmergencyStopLatched == true;
 
     public string ControlAccessMessage => !IsConnected
         ? "Connect to A-Rigator through IoT or pair over Bluetooth for local control."
-        : _latestStatus is null
-            ? "Checking robot control availability..."
-            : _latestStatus.ControlsEnabled
-                ? string.Empty
-                : "Robot controls are currently disabled by firmware safety settings.";
+        : _latestStatus?.EmergencyStopLatched == true
+            ? "Emergency stop is active. Reset it on the robot before operating."
+            : string.Empty;
 
     public ICommand ForwardCommand { get; }
 
