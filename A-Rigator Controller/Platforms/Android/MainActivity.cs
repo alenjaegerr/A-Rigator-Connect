@@ -81,7 +81,7 @@ namespace A_Rigator_Controller
 
                 var adapter = BluetoothAdapter.DefaultAdapter;
                 if (adapter is not null)
-                    PublishBluetoothState(adapter.IsEnabled);
+                    PublishBluetoothState(adapter.IsEnabled, promptAgain: true);
             }
             catch (Java.Lang.SecurityException ex)
             {
@@ -89,14 +89,14 @@ namespace A_Rigator_Controller
             }
         }
 
-        private void PublishBluetoothState(bool enabled)
+        private void PublishBluetoothState(bool enabled, bool promptAgain = false)
         {
             MainThread.BeginInvokeOnMainThread(async () =>
             {
                 try
                 {
                     if (Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Page is AppShell shell)
-                        await shell.HandleBluetoothStateChangedAsync(enabled);
+                        await shell.HandleBluetoothStateChangedAsync(enabled, promptAgain);
                 }
                 catch (Exception ex)
                 {
