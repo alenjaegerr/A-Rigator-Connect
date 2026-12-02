@@ -9,13 +9,25 @@
             Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}"
             StrokeShape="RoundRectangle 18">
         <VerticalStackLayout Spacing="12">
-            <Label Text="MUSIC &amp; LIGHTING" FontSize="12" FontAttributes="Bold" TextColor="#2879A8" />
+            <VerticalStackLayout Spacing="5">
+                <Grid ColumnDefinitions="*,Auto">
+                    <Label Text="ROBOT AUDIO VOLUME" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Label Grid.Column="1" Text="{Binding AudioVolumeDisplay}" FontAttributes="Bold" />
+                </Grid>
+                <Slider Minimum="0" Maximum="30" Value="{Binding AudioVolume, Mode=TwoWay}" IsEnabled="{Binding IsConnected}" />
+                <Label Text="{Binding AudioVolumeStatus}" FontSize="11" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="LOAD VOLUME" Command="{Binding LoadAudioVolumeCommand}" IsEnabled="{Binding IsConnected}" MinimumHeightRequest="40" BackgroundColor="#52615A" TextColor="White" />
+                    <Button Grid.Column="1" Text="APPLY VOLUME" Command="{Binding ApplyAudioVolumeCommand}" IsEnabled="{Binding CanApplyAudioVolume}" MinimumHeightRequest="40" BackgroundColor="#176B45" TextColor="White" />
+                </Grid>
+            </VerticalStackLayout>
+            <Label Text="AUDIO, MUSIC &amp; LIGHTING" FontSize="12" FontAttributes="Bold" TextColor="#2879A8" />
             <VerticalStackLayout Spacing="4">
                 <Label Text="Music during operation" FontAttributes="Bold" />
                 <Picker Title="Choose a song or No Music"
                         ItemsSource="{Binding MusicTrackOptionsList}"
                         SelectedIndex="{Binding SelectedMusicTrackIndex}" />
-                <Label Text="Songs use microSD tracks 0011–0020 so they do not overwrite A-Rigator's existing startup, warning and personality sounds."
+                <Label Text="Songs use microSD root files 0024–0033. Robot sounds stay in 0001–0023."
                        FontSize="11"
                        TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
             </VerticalStackLayout>
