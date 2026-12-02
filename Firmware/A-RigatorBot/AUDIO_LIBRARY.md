@@ -27,31 +27,33 @@ All audio files are stored in the DFPlayer Mini microSD card root directory. Use
 | 0019.mp3 | System error | Motor-shield recovery failure |
 | 0020.mp3 | Emergency stop | Emergency stop is latched |
 | 0021.mp3 | Funny confirmation | Party Mode No Music / stop-playback confirmation |
-| 0022.mp3 | Victory jingle | Delayed sting after irrigation completes |
+| 0022.mp3 | Reserved | Available for a future robot sound |
+| 0023.mp3 | Victory jingle | Delayed sting after irrigation completes |
 
 ## User music library
 
-Music begins at **0023.mp3**, not 0024.mp3. App command IDs remain 1-10 and are translated by firmware to root indexes 23-32.
+Music begins at **0024.mp3**. App command IDs remain 1-10 and are translated by firmware to root indexes 24-33.
 
 | App track ID | Root filename | Display title | Original supplied filename |
 |---:|---|---|---|
-| 1 | 0023.mp3 | 24K Magic — Bruno Mars | 24K Magic (extension/name not specified) |
-| 2 | 0024.mp3 | Waltz No. 2 — Dmitri Shostakovich | Dmitri Shostakovich - Waltz No. 2.mp3 |
-| 3 | 0025.mp3 | Waltz of the Flowers — Tchaikovsky | Tchaikovsky - Waltz of The Flowers.mp3 |
-| 4 | 0026.mp3 | Baby Shark Dance — PINKFONG | Baby Shark Dance #babyshark Most Viewed Video Animal Songs PINKFONG Songs for Children.mp3 |
-| 5 | 0027.mp3 | Raining in Manila — Lola Amour | Lola Amour - Raining in Manila (Official Lyric Video).mp3 |
-| 6 | 0028.mp3 | Magtanim Ay Di Biro — Filipino Folk Song | Magtanim Ay Di Biro Filipino Folk Song robie317.mp3 |
-| 7 | 0029.mp3 | Basang-Basa Sa Ulan — Aegis | Aegis - Basang-Basa Sa Ulan (Lyrics).mp3 |
-| 8 | 0030.mp3 | Zen Garden Ambience — 30 Minutes | 30 Min Zen Garden Ambience Bamboo Flute, Koto & Nature Sounds ASMR.mp3 |
-| 9 | 0031.mp3 | Nighttime in a Philippine Rural Town | Night Ambient Sounds – Nighttime in a Philippine Rural Town [RAW AUDIO].mp3 |
-| 10 | 0032.mp3 | It Will Rain — Bruno Mars | Bruno Mars - It Will Rain (Lyrics).mp3 |
+| 1 | 0024.mp3 | 24K Magic — Bruno Mars | 24K Magic (extension/name not specified) |
+| 2 | 0025.mp3 | Waltz No. 2 — Dmitri Shostakovich | Dmitri Shostakovich - Waltz No. 2.mp3 |
+| 3 | 0026.mp3 | Waltz of the Flowers — Tchaikovsky | Tchaikovsky - Waltz of The Flowers.mp3 |
+| 4 | 0027.mp3 | Baby Shark Dance — PINKFONG | Baby Shark Dance #babyshark Most Viewed Video Animal Songs PINKFONG Songs for Children.mp3 |
+| 5 | 0028.mp3 | Raining in Manila — Lola Amour | Lola Amour - Raining in Manila (Official Lyric Video).mp3 |
+| 6 | 0029.mp3 | Magtanim Ay Di Biro — Filipino Folk Song | Magtanim Ay Di Biro Filipino Folk Song robie317.mp3 |
+| 7 | 0030.mp3 | Basang-Basa Sa Ulan — Aegis | Aegis - Basang-Basa Sa Ulan (Lyrics).mp3 |
+| 8 | 0031.mp3 | Zen Garden Ambience — 30 Minutes | 30 Min Zen Garden Ambience Bamboo Flute, Koto & Nature Sounds ASMR.mp3 |
+| 9 | 0032.mp3 | Nighttime in a Philippine Rural Town | Night Ambient Sounds – Nighttime in a Philippine Rural Town [RAW AUDIO].mp3 |
+| 10 | 0033.mp3 | It Will Rain — Bruno Mars | Bruno Mars - It Will Rain (Lyrics).mp3 |
 
-App ID 0 means No Music / stop playback. Rename each supplied song file to its assigned four-digit root filename in the table. The first entry was supplied as “24k magic” without an exact source filename; use 0023.mp3 for that song. Add future songs after 0032.mp3 without renumbering the sound effects.
+App ID 0 means No Music / stop playback. Rename each supplied song file to its assigned four-digit root filename in the table. The first entry was supplied as “24k magic” without an exact source filename; use 0024.mp3 for that song. Add future songs after 0033.mp3 without renumbering the sound effects.
 
 ## microSD preparation and validation
 
-- Keep all 32 files in the microSD card root directory, not inside a folder.
-- Keep four-digit zero-padded filenames (0001.mp3, 0023.mp3, etc.).
+- Keep all 33 files in the microSD card root directory, not inside a folder.
+- Keep four-digit zero-padded filenames (0001.mp3, 0024.mp3, etc.).
 - Copy the files in ascending filename order where practical.
-- Verify that DFPlayer root playback index 1 plays 0001.mp3 (startup), index 8-10 plays the three idle clips, and index 23 plays 0023.mp3 (24K Magic) on the physical card.
+- Verify that DFPlayer root playback index 1 plays 0001.mp3 (startup), index 8-10 plays the three idle clips, index 23 plays 0023.mp3 (victory jingle), and index 24 plays 0024.mp3 (24K Magic).
 - Safety alerts may interrupt music. Routine idle/personality audio must not interrupt user-selected music.
+- The shared autonomous audio control sets the robot's 0-30 volume over BLE or MQTT.
