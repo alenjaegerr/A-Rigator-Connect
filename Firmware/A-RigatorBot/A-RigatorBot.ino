@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.1"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-mode-interlocks"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-battery-idle-audio"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -963,10 +963,13 @@ bool batterySerialMonitorEnabled = false;
 unsigned long lastBatterySerialPrintAt = 0;
 static const unsigned long BATTERY_SERIAL_PRINT_INTERVAL_MS = 1000;
 static const float BATTERY_DIVIDER_RATIO = 5.0f; // Standard 0-25V sensor module
-// Starting 2S LiFePO4 thresholds. Calibrate the voltage sensor before relying
-// on these values for safety decisions.
-static const float BATTERY_LOW_WARNING_V = 6.0f;
-static const float BATTERY_CRITICAL_V = 5.8f;
+// 2S LiFePO4 pack: nominal 6.4V, full 7.2-7.3V, BMS over-discharge
+// protection around 5.0V. Warn below normal operating voltage, with the
+// critical alert still above the BMS cutoff. Verify sensor calibration under load.
+static const float BATTERY_LOW_WARNING_V = 5.6f;
+static const float BATTERY_CRITICAL_V = 5.2f;
+static const float BATTERY_LOW_CLEAR_V = 5.8f;
+static const float BATTERY_CRITICAL_CLEAR_V = 5.4f;
 static const bool BATTERY_CRITICAL_STOP_ENABLED = false; // Enable only after meter calibration
 static const unsigned long BATTERY_WARNING_REPEAT_MS = 60000;
 bool lowBatteryWarningActive = false;
@@ -1596,7 +1599,8 @@ void serviceBatteryWarnings() {
     criticalBatteryWarningActive = true;
     lowBatteryWarningActive = true;
 
-    // Keep this disabled until the ADC reading is calibrated against a meter.
+    // Keep automatic stopping disabled until the voltage sensor is calibrated
+    // against a multimeter under load. The hardware BMS remains the final cutoff.
     if (BATTERY_CRITICAL_STOP_ENABLED &&
         currentMode == MODE_AUTONOMOUS) {
       irrigationSequenceActive = false;
@@ -1611,7 +1615,15 @@ void serviceBatteryWarnings() {
     return;
   }
 
-  criticalBatteryWarningActive = false;
+  // Hold the critical state until voltage recovers above its clear threshold.
+  if (criticalBatteryWarningActive) {
+    if (batteryVoltage < BATTERY_CRITICAL_CLEAR_V) {
+      lowBatteryWarningActive = true;
+      return;
+    }
+    criticalBatteryWarningActive = false;
+  }
+
   if (batteryVoltage <= BATTERY_LOW_WARNING_V) {
     if (!lowBatteryWarningActive ||
         now - lastBatteryWarningAt >= BATTERY_WARNING_REPEAT_MS) {
@@ -1619,7 +1631,7 @@ void serviceBatteryWarnings() {
       lastBatteryWarningAt = now;
     }
     lowBatteryWarningActive = true;
-  } else if (batteryVoltage >= BATTERY_LOW_WARNING_V + 0.20f) {
+  } else if (batteryVoltage >= BATTERY_LOW_CLEAR_V) {
     lowBatteryWarningActive = false;
   }
 }
@@ -1732,7 +1744,8 @@ void serviceAudioAnnouncements() {
 
     if (idleSoundIntervalMs > 0 &&
         now - idleSoundStartedAt >= idleSoundIntervalMs) {
-      playAudioTrack(8); // Idle gator quip: /mp3/0008.mp3
+      const uint8_t idleTrack = (uint8_t)random(8L, 11L); // Random baby-gator sound: 0008, 0009 or 0010.mp3
+      playAudioTrack(idleTrack);
       requestIdleGatorLedPulse(); // One brief flash synchronized with the baby-gator squeak.
       lastPersonalitySoundAt = now;
       idleSoundStartedAt = now;
