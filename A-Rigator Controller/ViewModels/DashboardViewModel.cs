@@ -887,7 +887,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (PreferredConnectionMode == mode && reportedMode == mode && IsConnected)
             return;
 
-        _previousConnectionMode = DisplayedConnectionMode;
+        if (!IsModeSwitchFailed)
+            _previousConnectionMode = DisplayedConnectionMode;
         _pendingConnectionMode = mode;
         IsModeSwitchFailed = false;
         _latestStatus = null;
