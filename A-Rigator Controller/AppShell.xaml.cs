@@ -130,6 +130,57 @@ public partial class AppShell : Shell
             Dispatcher.Dispatch(async () => await BeginFirstTimeDiscoveryAsync(pairingPage));
     }
 
+    private bool _bluetoothWarningVisible;
+    private bool _bluetoothWarningDismissedForCurrentOffState;
+
+    public async Task HandleBluetoothStateChangedAsync(bool enabled)
+    {
+        if (enabled)
+        {
+            _bluetoothWarningDismissedForCurrentOffState = false;
+            return;
+        }
+
+        if (_bluetoothWarningVisible || _bluetoothWarningDismissedForCurrentOffState)
+            return;
+
+        _bluetoothWarningVisible = true;
+        try
+        {
+            var turnOn = await DisplayAlert(
+                "Bluetooth is turned off",
+                "A-Rigator Connect needs Bluetooth for nearby robot discovery and local control. Please turn Bluetooth back on to continue using nearby features.",
+                "Turn Bluetooth On",
+                "Not now");
+
+            if (!turnOn)
+            {
+                _bluetoothWarningDismissedForCurrentOffState = true;
+                return;
+            }
+
+#if ANDROID
+            var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity;
+            if (activity is null)
+            {
+                await DisplayAlert("Bluetooth unavailable", "Please return to the app and try turning Bluetooth on again.", "OK");
+                return;
+            }
+
+            var intent = new Android.Content.Intent(Android.Bluetooth.BluetoothAdapter.ActionRequestEnable);
+            activity.StartActivity(intent);
+#endif
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[AppShell] Bluetooth recovery prompt failed: {ex}");
+        }
+        finally
+        {
+            _bluetoothWarningVisible = false;
+        }
+    }
+
     public Task ShowDashboardAsync()
     {
         _dashboardViewModel.StartMonitoring();
