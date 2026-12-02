@@ -518,7 +518,7 @@ static void logBleHeap(const char* stage) {
   const size_t internalLargest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   Serial.printf(
     ">> [BLE][MEM] %s | free=%u B | internal=%u B | largest_internal_block=%u B | max_alloc=%u B\n",
-    ESP.getFreeHeap(), (unsigned)internalFree, (unsigned)internalLargest, ESP.getMaxAllocHeap()
+    stage, ESP.getFreeHeap(), (unsigned)internalFree, (unsigned)internalLargest, ESP.getMaxAllocHeap()
   );
 }
 
@@ -669,8 +669,8 @@ bool stopBleDiscovery() {
   bleWifiConfigCharacteristic = nullptr;
   bleHardwareIdCharacteristic = nullptr;
 
-  Serial.printf(">> [BLE] Stack stopped; controller memory retained for restart. Free heap: %u B\n",
-                ESP.getFreeHeap());
+  Serial.println(">> [BLE] Stack stopped; controller memory retained for restart.");
+  logBleHeap("after BLE shutdown");
   return true;
 }
 
