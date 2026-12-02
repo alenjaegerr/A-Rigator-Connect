@@ -54,6 +54,7 @@ class RobotMqttManager {
     reconnectIntervalMs_ = BASE_RECONNECT_INTERVAL_MS;
     waitingForClockLogged_ = false;
     Serial.println(">> [MQTT] Client stopped; TLS socket closed.");
+    logTlsMemory("after client stop");
   }
 
   bool enabled() const {
