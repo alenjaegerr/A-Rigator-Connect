@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.1"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-idle-audio-removed-control-unlocked-v1"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-startup-audio-cleanup-v1"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -1561,6 +1561,10 @@ void initializeAudio() {
   if (audioPlayer.begin(audioSerial, true, true)) {
     audioAvailable = true;
     audioPlayer.volume(audioVolume);
+    // Some DFPlayer modules resume the previous file when powered up.
+    // Stop that automatic playback so only the explicit 0001.mp3 startup cue plays.
+    delay(200);
+    audioPlayer.stop();
     Serial.printf(">> DFPlayer Mini initialized. Saved volume: %u/30.\n", audioVolume);
   } else {
     audioAvailable = false;
