@@ -890,7 +890,36 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
 
         if (status != PermissionStatus.Granted)
             throw new UnauthorizedAccessException(
-                "Bluetooth permission is required to discover and connect to A-Rigator.");
+                "Nearby Devices permission is required to discover and connect to A-Rigator.");
+
+#if ANDROID
+        // Permission and radio state are separate. Returning users may have
+        // disabled Bluetooth after granting Nearby Devices permission.
+        var adapter = Android.Bluetooth.BluetoothAdapter.DefaultAdapter;
+        if (adapter is null)
+            throw new InvalidOperationException("This device does not support Bluetooth.");
+
+        if (!adapter.IsEnabled)
+        {
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                var activity = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity
+                    ?? throw new InvalidOperationException("The Android activity is unavailable.");
+                var intent = new Android.Content.Intent(Android.Bluetooth.BluetoothAdapter.ActionRequestEnable);
+                activity.StartActivity(intent);
+            });
+
+            // The Android-owned enable dialog returns control when dismissed.
+            // Never start discovery unless the radio is actually enabled.
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(45);
+            while (!adapter.IsEnabled && DateTimeOffset.UtcNow < deadline)
+                await Task.Delay(300);
+
+            if (!adapter.IsEnabled)
+                throw new UnauthorizedAccessException(
+                    "Bluetooth must be enabled to find and pair with A-Rigator. Enable Bluetooth to continue, then try again.");
+        }
+#endif
     }
 
     private void SetState(RobotProvisioningState state)
