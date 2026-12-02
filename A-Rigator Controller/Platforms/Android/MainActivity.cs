@@ -5,6 +5,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using AndroidX.Core.Content;
+using AndroidX.Core.App;
 using AndroidX.Core.View;
 
 namespace A_Rigator_Controller
@@ -18,6 +19,7 @@ namespace A_Rigator_Controller
         protected override void OnCreate(Bundle? savedInstanceState)
         {
             base.OnCreate(savedInstanceState);
+            RequestRobotNotificationPermission();
 
             if (Window is { } window)
             {
@@ -28,6 +30,16 @@ namespace A_Rigator_Controller
 
                 new WindowInsetsControllerCompat(window, window.DecorView).AppearanceLightStatusBars = true;
             }
+        }
+
+        private void RequestRobotNotificationPermission()
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(33))
+                return;
+
+            if (ContextCompat.CheckSelfPermission(this, Manifest.Permission.PostNotifications) != Permission.Granted)
+                ActivityCompat.RequestPermissions(this,
+                    new[] { Manifest.Permission.PostNotifications }, 1002);
         }
 
         protected override void OnResume()
