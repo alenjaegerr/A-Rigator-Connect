@@ -103,6 +103,10 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
     /// Switches the ESP32 operating mode through BLE only. This keeps the mode
     /// handoff independent of router, internet, and MQTT availability.
     /// </summary>
+    /// <summary>
+    /// Hands off through the transport that is active in the current mode:
+    /// BLE for Local -> Remote, MQTT for Remote -> Local.
+    /// </summary>
     public async Task SwitchConnectionModeAsync(
         RobotConnectionMode mode,
         CancellationToken cancellationToken = default)
@@ -113,37 +117,44 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
 
         var local = _transports.FirstOrDefault(t => t.TransportKind == RobotTransportKind.Local);
         var remote = _transports.FirstOrDefault(t => t.TransportKind == RobotTransportKind.Remote);
+        var switchingFromLocal = _preferredConnectionMode == RobotConnectionMode.BLE;
+        var source = switchingFromLocal ? local : remote;
         var command = mode == RobotConnectionMode.BLE
             ? RobotControlCommand.SwitchLocal
             : RobotControlCommand.SwitchRemote;
-        if (local is null)
-            throw new InvalidOperationException("Bluetooth control is unavailable in this app build.");
 
-        // Always use BLE for the handoff. This is what makes Local Mode a real
-        // recovery path when the router, internet, or MQTT broker is unhealthy.
-        // ConnectAsync rediscovers the saved robot if the app has restarted.
-        await local.ConnectAsync(cancellationToken);
-        await local.SendCommandAsync(command, cancellationToken);
+        if (source is null)
+            throw new InvalidOperationException(
+                switchingFromLocal
+                    ? "Bluetooth control is unavailable in this app build."
+                    : "Remote IoT control is unavailable in this app build.");
 
-        // The ESP32 acknowledges immediately, then applies the radio transition
-        // after its 900 ms acknowledgement grace period.
-        // Once the ESP32 has acknowledged the switch, finish the app-side
-        // transition even if the page's cancellation token is later cancelled.
-        await Task.Delay(TimeSpan.FromMilliseconds(1100));
+        // Send the request over the currently active transport. The ESP32
+        // acknowledges first, then performs its ordered radio transition.
+        if (source.ConnectionState != ConnectionState.Connected)
+            await source.ConnectAsync(cancellationToken);
+        await source.SendCommandAsync(command, cancellationToken);
 
-        if (mode == RobotConnectionMode.BLE && remote is not null)
+        // Firmware provides a 900 ms acknowledgement grace period before
+        // shutting down the source radio/client. Allow a little extra time.
+        // Once acknowledged, finish the handoff even if the page is cancelled.
+        await Task.Delay(TimeSpan.FromMilliseconds(1200));
+
+        try
         {
-            try { await remote.DisconnectAsync(CancellationToken.None); }
-            catch { /* BLE is now authoritative; a stale cloud session must not block local recovery. */ }
+            await source.DisconnectAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // The destination transport is authoritative after the robot has
+            // accepted the transition; stale source cleanup must not block it.
         }
 
         _preferredConnectionMode = mode;
         Preferences.Set("arigator_preferred_connection_mode", mode.ToString());
-        _activeTransport = mode == RobotConnectionMode.BLE ? local : null;
-        _hasConnectedSuccessfully = _activeTransport?.ConnectionState == ConnectionState.Connected;
-        SetConnectionState(_hasConnectedSuccessfully
-            ? ConnectionState.Connected
-            : ConnectionState.Disconnected);
+        _activeTransport = null;
+        _hasConnectedSuccessfully = false;
+        SetConnectionState(ConnectionState.Disconnected);
     }
 
     public async Task<RobotStatus?> GetStatusAsync(CancellationToken cancellationToken = default)
