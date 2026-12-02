@@ -1139,10 +1139,9 @@ void publishBleTelemetryIfDue() {
   if (bleControlTelemetryCharacteristic != nullptr) {
     StaticJsonDocument<768> bleDoc;
     const char* bleFields[] = {
-      "firmwareVersion", "operatingMode", "connectionState", "mqttConnected",
-      "state", "mode", "autonomousMode", "pumpIsOn",
-      "batteryVoltage", "batteryVoltageValid", "wifiConnected", "wifiRssi",
-      "wifiIp", "waterSensorValid", "waterDistanceCm", "waterLevelPercent",
+      "operatingMode", "state", "mode", "autonomousMode", "pumpIsOn",
+      "batteryVoltage", "batteryVoltageValid", "wifiConnected",
+      "waterSensorValid", "waterDistanceCm", "waterLevelPercent",
       "obstacleDistanceCm", "obstacleEchoDetected", "obstacleDetected",
       "obstacleStopThresholdCm", "manualControlTimeoutMs",
       "lineGpio14", "lineGpio27", "audioVolume", "ledOutputEnabled"
