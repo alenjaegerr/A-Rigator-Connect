@@ -78,6 +78,19 @@ public sealed class UnavailableRobotCommunicationService : IRobotCommunicationSe
         throw new InvalidOperationException("Robot communication is unavailable.");
     }
 
+    public Task SetMusicTrackAsync(int track, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        throw new InvalidOperationException("Robot communication is unavailable.");
+    }
+
+    public Task SetLedEffectAsync(string effect, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(effect);
+        throw new InvalidOperationException("Robot communication is unavailable.");
+    }
+
     public Task StartManualIrrigationAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
