@@ -23,7 +23,7 @@ public partial class PairingPage : ContentPage
             if (RemoteWifiSetupRequested is not null)
                 RemoteWifiSetupRequested.Invoke(this, EventArgs.Empty);
             else if (Shell.Current is AppShell shell)
-                _ = shell.ShowRemoteAccessInfoAsync();
+                _ = shell.BeginWifiReplacementFlowAsync();
         };
         viewModel.NotNowRequested += (_, _) =>
         {
