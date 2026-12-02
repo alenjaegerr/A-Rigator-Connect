@@ -4,6 +4,7 @@
 #include <sys/time.h>
 #include <Preferences.h>
 #include <math.h>
+#include <esp_heap_caps.h>
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.0"
@@ -503,6 +504,24 @@ class WifiScanCommandCallbacks : public BLECharacteristicCallbacks {
   }
 };
 
+// Callback objects are owned by this sketch and reused across BLE radio
+// restarts. BLECharacteristic::setCallbacks() and BLEServer::setCallbacks()
+// retain raw pointers; allocating new callbacks on every BLE ON cycle leaks heap.
+static RobotBleServerCallbacks robotBleServerCallbacks;
+static WifiScanCommandCallbacks wifiScanCommandCallbacks;
+static WifiCredentialCommandCallbacks wifiCredentialCommandCallbacks;
+static BleControlCommandCallbacks bleControlCommandCallbacks;
+static BLESecurity* bleSecurity = nullptr;
+
+static void logBleHeap(const char* stage) {
+  const size_t internalFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  const size_t internalLargest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  Serial.printf(
+    ">> [BLE][MEM] %s | free=%u B | internal=%u B | largest_internal_block=%u B | max_alloc=%u B\n",
+    ESP.getFreeHeap(), (unsigned)internalFree, (unsigned)internalLargest, ESP.getMaxAllocHeap()
+  );
+}
+
 bool startBleDiscovery() {
   if (bleStackActive) return true;
   if (!BLEDevice::init(BLE_DEVICE_NAME)) {
@@ -510,7 +529,7 @@ bool startBleDiscovery() {
     return false;
   }
   bleServer = BLEDevice::createServer();
-  bleServer->setCallbacks(new RobotBleServerCallbacks());
+  bleServer->setCallbacks(&robotBleServerCallbacks);
   bleProvisioningService = bleServer->createService(BLE_PROVISIONING_SERVICE_UUID);
   bleDiscoveryCharacteristic = bleProvisioningService->createCharacteristic(
     BLE_DISCOVERY_CHARACTERISTIC_UUID,
@@ -532,7 +551,7 @@ bool startBleDiscovery() {
     BLE_WIFI_SCAN_CHARACTERISTIC_UUID,
     BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE
   );
-  bleWifiScanCharacteristic->setCallbacks(new WifiScanCommandCallbacks());
+  bleWifiScanCharacteristic->setCallbacks(&wifiScanCommandCallbacks);
   bleWifiScanCharacteristic->setValue("{\"state\":\"idle\",\"networks\":[]}");
 
   bleWifiCredentialCharacteristic = bleProvisioningService->createCharacteristic(
@@ -540,7 +559,7 @@ bool startBleDiscovery() {
     BLECharacteristic::PROPERTY_WRITE
   );
   bleWifiCredentialCharacteristic->setAccessPermissions(ESP_GATT_PERM_WRITE_ENCRYPTED);
-  bleWifiCredentialCharacteristic->setCallbacks(new WifiCredentialCommandCallbacks());
+  bleWifiCredentialCharacteristic->setCallbacks(&wifiCredentialCommandCallbacks);
 
   bleWifiStatusCharacteristic = bleProvisioningService->createCharacteristic(
     BLE_WIFI_STATUS_CHARACTERISTIC_UUID,
@@ -559,9 +578,9 @@ bool startBleDiscovery() {
   bleWifiConfigCharacteristic->setAccessPermissions(ESP_GATT_PERM_READ_ENCRYPTED);
   bleWifiConfigCharacteristic->setValue(initialWifiConfig.c_str());
 
-  BLESecurity* security = new BLESecurity();
-  security->setAuthenticationMode(true, false, true);
-  security->setCapability(ESP_IO_CAP_NONE);
+  if (bleSecurity == nullptr) bleSecurity = new BLESecurity();
+  bleSecurity->setAuthenticationMode(true, false, true);
+  bleSecurity->setCapability(ESP_IO_CAP_NONE);
 
   bleProvisioningService->start();
 
@@ -572,7 +591,7 @@ bool startBleDiscovery() {
     BLE_CONTROL_COMMAND_UUID, BLECharacteristic::PROPERTY_WRITE
   );
   bleControlCommandCharacteristic->setAccessPermissions(ESP_GATT_PERM_WRITE_ENCRYPTED);
-  bleControlCommandCharacteristic->setCallbacks(new BleControlCommandCallbacks());
+  bleControlCommandCharacteristic->setCallbacks(&bleControlCommandCallbacks);
 
   bleControlAckCharacteristic = bleControlService->createCharacteristic(
     BLE_CONTROL_ACK_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY
@@ -594,6 +613,7 @@ bool startBleDiscovery() {
   BLEDevice::startAdvertising();
   bleStackActive = true;
   Serial.println(">> BLE discovery advertising started (A-Rigator).");
+  logBleHeap("after BLE startup");
   return true;
 }
 
@@ -605,8 +625,27 @@ bool stopBleDiscovery() {
   if (!bleStackActive) return true;
 
   Serial.println(">> [BLE] Stopping advertising and deinitializing BLE stack...");
-  // Arduino-ESP32 BLEDevice::deinit() returns void in this BLE library.
-  // The API provides no success value; complete local cleanup after the call.
+  logBleHeap("before BLE shutdown");
+
+  // This firmware targets the legacy Arduino ESP32 BLE API. Some core versions'
+  // BLEDevice::deinit(false) leave the singleton BLEServer and its GATT services
+  // allocated. Remove the two services explicitly before deinit so a later
+  // createService() cycle does not accumulate another GATT tree.
+  BLEDevice::stopAdvertising();
+  if (bleServer != nullptr) {
+    if (bleControlService != nullptr) {
+      bleServer->removeService(bleControlService);
+      bleControlService = nullptr;
+    }
+    if (bleProvisioningService != nullptr) {
+      bleServer->removeService(bleProvisioningService);
+      bleProvisioningService = nullptr;
+    }
+  }
+
+  // Do not release controller memory: Remote -> Local must be possible in the
+  // same boot. BLEDevice::deinit(false) deinitializes the host/controller but
+  // preserves the controller's reusable memory region.
   BLEDevice::deinit(false);
 
   bleStackActive = false;
