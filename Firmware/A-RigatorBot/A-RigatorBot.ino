@@ -27,6 +27,7 @@
 RobotMqttConfig mqttConfig;
 RobotMqttManager mqttManager;
 bool mqttConfigured = false;
+bool remoteMqttStartupAttempted = false;
 // BLE manual actions persist until stop or BLE disconnect. Remote manual control
 // uses a short session lease because the ESP32's broker connection can outlive the phone.
 // Tolerate brief Wi-Fi/MQTT interruptions while keeping a bounded no-heartbeat failsafe.
@@ -594,6 +595,47 @@ bool startBleDiscovery() {
   BLEDevice::startAdvertising();
   bleStackActive = true;
   Serial.println(">> BLE discovery advertising started (A-Rigator).");
+  return true;
+}
+
+// Shut down the complete BLE host/controller stack before Remote Mode TLS.
+// releaseControllerMemory=false is intentional: the controller must remain
+// re-initializable for a later Remote -> Local transition in the same boot.
+// This behavior still requires hardware validation on the target ESP32 core.
+bool stopBleDiscovery() {
+  if (!bleStackActive) return true;
+
+  Serial.println(">> [BLE] Stopping advertising and deinitializing BLE stack...");
+  const bool stopped = BLEDevice::deinit(false);
+
+  bleStackActive = false;
+  bleClientConnected = false;
+  bleClientDisconnectedPending = false;
+  bleControlCommandPending = false;
+  pendingBleControlCommand = "";
+  bleControlAssembly = "";
+  bleControlExpectedLength = -1;
+
+  bleServer = nullptr;
+  bleControlService = nullptr;
+  bleControlCommandCharacteristic = nullptr;
+  bleControlAckCharacteristic = nullptr;
+  bleControlTelemetryCharacteristic = nullptr;
+  bleProvisioningService = nullptr;
+  bleDiscoveryCharacteristic = nullptr;
+  bleWifiScanCharacteristic = nullptr;
+  bleWifiCredentialCharacteristic = nullptr;
+  bleWifiStatusCharacteristic = nullptr;
+  bleWifiConfigCharacteristic = nullptr;
+  bleHardwareIdCharacteristic = nullptr;
+
+  if (!stopped) {
+    Serial.println(">> [BLE] BLEDevice::deinit(false) reported failure.");
+    return false;
+  }
+
+  Serial.printf(">> [BLE] Stack stopped; controller memory retained for restart. Free heap: %u B\\n",
+                ESP.getFreeHeap());
   return true;
 }
 
@@ -2888,14 +2930,19 @@ void setup() {
   mqttConfig = makeRobotMqttConfig();
   mqttConfigured = false;
 
-  // STAGE 6: BLE is the always-on local control and recovery channel in BOTH modes.
-  // Remote Mode adds Wi-Fi/MQTT; it never disables BLE.
-  if (!startBleDiscovery()) Serial.println(">> BLE startup failed; local serial control remains available.");
+  // STAGE 6: Radio ownership is exclusive.
+  // Local starts BLE only. Remote starts Wi-Fi only; MQTT/TLS is deferred
+  // until NTP is valid and BLE is fully deinitialized.
   if (operatingMode == ROBOT_MODE_LOCAL) {
+    if (!startBleDiscovery())
+      Serial.println(">> BLE startup failed; local serial control remains available.");
     WiFi.mode(WIFI_OFF);
+    mqttConfigured = false;
+    remoteMqttStartupAttempted = false;
     connectionState = CONN_LOCAL_ACTIVE;
   } else {
-    mqttConfigured = mqttManager.begin(mqttConfig);
+    mqttConfigured = false;
+    remoteMqttStartupAttempted = false;
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(savedWifiCredentials.ssid.c_str(), savedWifiCredentials.password.c_str());
@@ -2938,12 +2985,34 @@ void loop() {
   const bool mqttTlsClockReady = currentEpoch >= NTP_VALID_EPOCH;
 
   if (operatingMode == ROBOT_MODE_REMOTE) {
-    mqttManager.loop(mqttTlsClockReady);
-    if (WiFi.status() != WL_CONNECTED) connectionState = CONN_WIFI_CONNECTING;
-    else if (!mqttTlsClockReady) connectionState = CONN_TIME_SYNC;
-    else if (!mqttManager.connected()) connectionState = CONN_MQTT_CONNECTING;
-    else connectionState = CONN_REMOTE_ACTIVE;
-    serviceMqttCommands();
+    if (WiFi.status() != WL_CONNECTED) {
+      connectionState = CONN_WIFI_CONNECTING;
+    } else if (!mqttTlsClockReady || !ntpSyncConfirmed) {
+      connectionState = CONN_TIME_SYNC;
+    } else {
+      // The first TLS handshake is deliberately delayed until BLE has been
+      // deinitialized. Do not use deinit(true): Remote -> Local must restart BLE.
+      if (bleStackActive) {
+        if (!stopBleDiscovery()) {
+          connectionState = CONN_REMOTE_RECOVERY;
+        }
+      }
+
+      if (!bleStackActive && !mqttConfigured) {
+        mqttConfigured = mqttManager.begin(mqttConfig);
+        remoteMqttStartupAttempted = mqttConfigured;
+        if (!mqttConfigured) {
+          connectionState = CONN_REMOTE_RECOVERY;
+          Serial.println(">> [CONNECTION] MQTT client initialization failed; Remote Mode will remain selected.");
+        }
+      }
+
+      if (mqttConfigured) {
+        mqttManager.loop(mqttTlsClockReady);
+        connectionState = mqttManager.connected() ? CONN_REMOTE_ACTIVE : CONN_MQTT_CONNECTING;
+        serviceMqttCommands();
+      }
+    }
   }
   if (bleStackActive) {
     serviceBleWifiScan();
@@ -2955,27 +3024,28 @@ void loop() {
   if (pendingModeTransition && millis() - modeTransitionAt >= MODE_TRANSITION_ACK_GRACE_MS) {
     pendingModeTransition = false;
 
-    // Branch on the requested mode, not the previous operatingMode. The old
-    // check always selected Local Mode when provisioning first requested
-    // Remote Mode, because operatingMode was still LOCAL at this point.
     const RobotOperatingMode targetMode = requestedOperatingMode;
     if (!connectionModeStore.save(targetMode)) {
       connectionState = operatingMode == ROBOT_MODE_REMOTE ? CONN_REMOTE_RECOVERY : CONN_LOCAL_ACTIVE;
       Serial.println(">> [CONNECTION] Mode persistence failed; transition cancelled.");
     } else if (targetMode == ROBOT_MODE_LOCAL) {
+      // MQTT acknowledgement has already had its grace period. Stop TLS/MQTT
+      // first, then shut down Wi-Fi, and only then bring BLE back.
       operatingMode = ROBOT_MODE_LOCAL;
       mqttManager.stop();
-      // Keep the existing BLE GATT session alive so the phone can continue
-      // controlling the robot and recover it without pairing or resetting.
+      mqttConfigured = false;
+      remoteMqttStartupAttempted = false;
       WiFi.setAutoReconnect(false);
       WiFi.disconnect(false, false);
       WiFi.mode(WIFI_OFF);
+      delay(100);
+
       if (!startBleDiscovery()) {
         connectionState = CONN_REMOTE_RECOVERY;
-        Serial.println(">> [CONNECTION] Local Mode selected, but BLE could not be restarted.");
+        Serial.println(">> [CONNECTION] Wi-Fi/MQTT stopped, but BLE initialization failed.");
       } else {
         connectionState = CONN_LOCAL_ACTIVE;
-        Serial.println(">> [CONNECTION] Local Mode active; Wi-Fi/MQTT stopped and BLE kept connected.");
+        Serial.println(">> [CONNECTION] Local Mode active; MQTT/TLS and Wi-Fi are off, BLE is on.");
       }
     } else if (!savedWifiCredentialsAvailable) {
       connectionModeStore.save(ROBOT_MODE_LOCAL);
@@ -2984,11 +3054,12 @@ void loop() {
       if (!bleStackActive) startBleDiscovery();
       Serial.println(">> [CONNECTION] Cannot enter Remote Mode without saved Wi-Fi credentials.");
     } else {
+      // Keep BLE available while Wi-Fi connects and NTP synchronizes. The
+      // BLE acknowledgement is sent before this transition is allowed to run.
       operatingMode = ROBOT_MODE_REMOTE;
-      // BLE remains advertising and connected as the always-available local
-      // recovery/control path while Wi-Fi and MQTT provide remote access.
       mqttManager.stop();
-      mqttConfigured = mqttManager.begin(mqttConfig);
+      mqttConfigured = false;
+      remoteMqttStartupAttempted = false;
       WiFi.mode(WIFI_STA);
       WiFi.setAutoReconnect(true);
       WiFi.begin(savedWifiCredentials.ssid.c_str(), savedWifiCredentials.password.c_str());
@@ -2996,7 +3067,7 @@ void loop() {
       ntpSyncConfirmed = false;
       stationWasConnected = false;
       connectionState = CONN_WIFI_CONNECTING;
-      Serial.println(">> [CONNECTION] Remote Mode selected; connecting to saved Wi-Fi.");
+      Serial.println(">> [CONNECTION] Remote Mode requested; connecting Wi-Fi before BLE shutdown and TLS.");
     }
   }
 
