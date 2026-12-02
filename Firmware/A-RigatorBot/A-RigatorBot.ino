@@ -607,6 +607,11 @@ bool stopBleDiscovery() {
 
   Serial.println(">> [BLE] Stopping advertising and deinitializing BLE stack...");
   const bool stopped = BLEDevice::deinit(false);
+  if (!stopped) {
+    // Fail closed: do not permit TLS while BLE shutdown is uncertain.
+    Serial.println(">> [BLE] BLEDevice::deinit(false) reported failure; Remote TLS remains blocked.");
+    return false;
+  }
 
   bleStackActive = false;
   bleClientConnected = false;
@@ -628,11 +633,6 @@ bool stopBleDiscovery() {
   bleWifiStatusCharacteristic = nullptr;
   bleWifiConfigCharacteristic = nullptr;
   bleHardwareIdCharacteristic = nullptr;
-
-  if (!stopped) {
-    Serial.println(">> [BLE] BLEDevice::deinit(false) reported failure.");
-    return false;
-  }
 
   Serial.printf(">> [BLE] Stack stopped; controller memory retained for restart. Free heap: %u B\\n",
                 ESP.getFreeHeap());
