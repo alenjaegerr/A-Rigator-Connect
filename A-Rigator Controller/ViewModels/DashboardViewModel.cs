@@ -484,8 +484,11 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         get => _selectedMusicTrackIndex;
         set
         {
-            if (SetField(ref _selectedMusicTrackIndex, Math.Clamp(value, 0, 10)) && !_loadingExperienceSettings)
-                _ = SaveExperienceSettingsAsync();
+            if (SetField(ref _selectedMusicTrackIndex, Math.Clamp(value, 0, 10)))
+            {
+                (PlayPartyTrackCommand as Command)?.ChangeCanExecute();
+                if (!_loadingExperienceSettings) _ = SaveExperienceSettingsAsync();
+            }
         }
     }
 
