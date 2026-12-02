@@ -30,6 +30,9 @@
                 <Label Text="Songs use microSD root files 0024–0033. Robot sounds stay in 0001–0023."
                        FontSize="11"
                        TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                <Label Text="This is your requested selection; the status below reflects the track confirmed by the robot."
+                       FontSize="11"
+                       TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                 <Label Text="{Binding MusicPlaybackStatus}"
                        FontSize="11"
                        FontAttributes="Bold"
