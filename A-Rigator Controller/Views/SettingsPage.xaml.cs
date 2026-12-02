@@ -88,43 +88,113 @@ public partial class SettingsPage : ContentPage
     {
         var confirmed = await DisplayAlert(
             "Update A-Rigator's Wi-Fi?",
-            "A-Rigator will erase its currently saved router network and return to Local Bluetooth mode. You'll reconnect nearby, choose a new Wi-Fi network, and enter its password. Remote access will remain unavailable until the new network connects successfully.",
+            "A-Rigator will erase its currently saved router network. In Local Mode, Bluetooth stays connected. In Remote Mode, the robot first returns to Local Bluetooth mode. You'll then choose a new Wi-Fi network and enter its password.",
             "Continue",
             "Cancel");
         if (!confirmed) return;
 
+        var wasRemote = _robotCommunicationService.PreferredConnectionMode == RobotConnectionMode.IoT;
+        UpdateWifiButtonBusy(true);
+        WifiTransitionOverlay.IsVisible = true;
+
         try
         {
-            // Remote Mode must hand control back to BLE before credentials can
-            // be changed. This uses the existing MQTT -> Local transition.
-            if (_robotCommunicationService.PreferredConnectionMode == RobotConnectionMode.IoT)
+            if (wasRemote)
+            {
+                WifiTransitionTitleLabel.Text = "Returning to Local Mode";
+                WifiTransitionMessageLabel.Text =
+                    "Please wait while A-Rigator safely switches from remote control to Bluetooth. Keep the robot powered on and nearby.";
+
+                // This sends SwitchLocal over MQTT and lets the firmware shut
+                // down Wi-Fi/MQTT before it starts BLE advertising again.
                 await _robotCommunicationService.SwitchConnectionModeAsync(RobotConnectionMode.BLE);
 
-            if (_robotCommunicationService.ConnectionState != ConnectionState.Disconnected)
-                await _robotCommunicationService.DisconnectAsync();
+                WifiTransitionTitleLabel.Text = "Reconnecting over Bluetooth";
+                WifiTransitionMessageLabel.Text =
+                    "A-Rigator is restarting Bluetooth. Keep this screen open; the app is waiting for the robot to become discoverable.";
 
-            // BLE provisioning is deliberately performed before Wi-Fi is
-            // enabled, preventing an old SSID from immediately triggering TLS.
-            await _robotProvisioningService.ConnectAsync();
-            var result = await _robotProvisioningService.ForgetSavedWifiAsync();
-            if (!result.Success)
+                await ConnectProvisioningWithRetryAsync(TimeSpan.FromSeconds(35));
+            }
+            else
             {
-                await DisplayAlert("Couldn't update Wi-Fi", result.Message, "OK");
-                return;
+                // Local Mode already owns BLE. Do not disconnect the active
+                // robot transport or trigger a needless radio handoff.
+                WifiTransitionTitleLabel.Text = "Keeping Bluetooth connected";
+                WifiTransitionMessageLabel.Text =
+                    "A-Rigator is already in Local Mode. The app will keep Bluetooth active while it clears the saved router network.";
+
+                await _robotProvisioningService.ConnectAsync();
             }
 
+            WifiTransitionTitleLabel.Text = "Removing saved Wi-Fi";
+            WifiTransitionMessageLabel.Text =
+                "Clearing the old router credentials. Bluetooth remains available for the next setup step.";
+
+            var result = await _robotProvisioningService.ForgetSavedWifiAsync();
+            if (!result.Success)
+                throw new InvalidOperationException(result.Message);
+
             _robotCommunicationService.PreferredConnectionMode = RobotConnectionMode.BLE;
+
+            WifiTransitionTitleLabel.Text = "Opening Wi-Fi discovery";
+            WifiTransitionMessageLabel.Text =
+                "The old network has been removed. You can now select the replacement Wi-Fi network.";
+
             if (Shell.Current is AppShell appShell)
                 await appShell.BeginWifiReplacementFlowAsync();
             else
-                await DisplayAlert("Wi-Fi cleared", "Reconnect to A-Rigator over Bluetooth to choose its new Wi-Fi network.", "OK");
+                throw new InvalidOperationException("The app could not open the Wi-Fi discovery screen.");
         }
         catch (Exception ex)
         {
+            WifiTransitionOverlay.IsVisible = false;
             await DisplayAlert(
                 "Couldn't start Wi-Fi setup",
-                $"A-Rigator must be nearby and reachable over its current connection. No new network has been configured.\n\n{ex.Message}",
+                $"A-Rigator's existing Wi-Fi settings have not been confirmed as cleared. Keep the robot powered on and nearby, then try again.\n\n{ex.Message}",
                 "OK");
+        }
+        finally
+        {
+            WifiTransitionOverlay.IsVisible = false;
+            UpdateWifiButtonBusy(false);
+        }
+    }
+
+    private async Task ConnectProvisioningWithRetryAsync(TimeSpan timeout)
+    {
+        using var cancellation = new CancellationTokenSource(timeout);
+        Exception? lastError = null;
+
+        while (!cancellation.IsCancellationRequested)
+        {
+            try
+            {
+                await _robotProvisioningService.ConnectAsync(cancellation.Token);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellation.Token);
+            }
+        }
+
+        throw new TimeoutException(
+            "A-Rigator did not become available over Bluetooth before the wait period expired.",
+            lastError);
+    }
+
+    private void UpdateWifiButtonBusy(bool isBusy)
+    {
+        var button = this.FindByName<Button>("UpdateWifiSettingsButton");
+        if (button is not null)
+        {
+            button.IsEnabled = !isBusy;
+            button.Text = isBusy ? "UPDATING WI-FI…" : "UPDATE WI-FI SETTINGS";
         }
     }
 
