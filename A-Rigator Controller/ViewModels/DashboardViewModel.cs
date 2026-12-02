@@ -24,6 +24,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private string _selectedLedEffect = "Off";
     private CancellationTokenSource? _partySequenceCancellation;
     private bool _isPartySequenceRunning;
+    private string _terrainBiasStatus = "Not active";
     private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "Song 01", "Song 02", "Song 03", "Song 04", "Song 05", "Song 06", "Song 07", "Song 08", "Song 09", "Song 10" };
     private static readonly IReadOnlyList<string> LedEffectOptions = new[] { "Off", "Solid", "Pulse", "Flash" };
     private readonly SemaphoreSlim _commandLock = new(1, 1);
@@ -94,7 +95,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         TerrainBiasRightCommand = new Command(async () => await SetTerrainBiasAsync(RobotControlCommand.TerrainBiasRight), () => CanAdjustTerrainBias);
         TerrainBiasCenterCommand = new Command(async () => await SetTerrainBiasAsync(RobotControlCommand.TerrainBiasCenter), () => CanAdjustTerrainBias);
         StopTerrainCommand = new Command(async () => await StopTerrainAsync(), () => CanStopTerrain);
-        PlayPartyTrackCommand = new Command(async () => await PlaySelectedPartyTrackAsync(), () => CanStartPartyMode && SelectedMusicTrackIndex > 0);
+        PlayPartyTrackCommand = new Command(async () => await PlaySelectedPartyTrackAsync(), () => CanPlaySelectedPartyTrack);
         StartRandomPartyCommand = new Command(async () => await StartRandomPartySequenceAsync(), () => CanStartPartyMode);
         StopPartyCommand = new Command(async () => await StopPartyModeAsync(), () => CanControl);
         RetryConnectionCommand = new Command(() => ReconnectRequested?.Invoke(this, EventArgs.Empty), () => !IsConnected && !IsConnecting);
@@ -488,6 +489,14 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool IsPathwayModeActive => string.Equals(_latestStatus?.AutonomousMode, "PATHWAY", StringComparison.OrdinalIgnoreCase);
 
+    public string TerrainBiasStatus
+    {
+        get => _terrainBiasStatus;
+        private set => SetField(ref _terrainBiasStatus, value);
+    }
+
+    public bool CanPlaySelectedPartyTrack => CanStartPartyMode && SelectedMusicTrackIndex > 0;
+
     public bool CanStopPathway => CanControl && IsAutonomous && IsPathwayModeActive;
 
     public bool CanAdjustTerrainBias => CanControl && IsAutonomous && IsTerrainModeActive;
@@ -508,6 +517,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _selectedMusicTrackIndex, Math.Clamp(value, 0, 10)))
             {
+                OnPropertyChanged(nameof(CanPlaySelectedPartyTrack));
                 (PlayPartyTrackCommand as Command)?.ChangeCanExecute();
                 if (!_loadingExperienceSettings) _ = SaveExperienceSettingsAsync();
             }
@@ -728,7 +738,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         Message = "Starting Terrain Mode. A-Rigator will move forward while the steering servo oscillates.";
         NotifyControlStateChanged();
         if (await SendCommandAsync(RobotControlCommand.TerrainStart, CancellationToken.None))
+        {
             IsManualTerrainModeActive = false;
+            TerrainBiasStatus = "Neutral";
+        }
         await RefreshStatusAsync();
         if (IsAutonomous) await ApplyExperienceSettingsToRobotAsync();
         NotifyControlStateChanged();
@@ -743,15 +756,24 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             RobotControlCommand.TerrainBiasRight => "right",
             _ => "neutral"
         };
-        Message = $"Terrain steering bias set to {direction}. Twist movement continues.";
-        await SendCommandAsync(command, CancellationToken.None);
+        if (await SendCommandAsync(command, CancellationToken.None))
+        {
+            TerrainBiasStatus = direction switch
+            {
+                "left" => "Left bias",
+                "right" => "Right bias",
+                _ => "Neutral"
+            };
+            Message = $"Terrain steering bias set to {direction}. Twist movement continues.";
+        }
     }
 
     private async Task StopTerrainAsync()
     {
         if (!CanStopTerrain) return;
         Message = "Stopping Terrain Mode...";
-        await SendCommandAsync(RobotControlCommand.TerrainStop, CancellationToken.None);
+        if (await SendCommandAsync(RobotControlCommand.TerrainStop, CancellationToken.None))
+            TerrainBiasStatus = "Not active";
         await StopExperienceOutputsAsync();
         await RefreshStatusAsync();
         NotifyControlStateChanged();
@@ -1419,6 +1441,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsTerrainModeActive));
         OnPropertyChanged(nameof(IsPathwayModeActive));
         OnPropertyChanged(nameof(CanStopPathway));
+        OnPropertyChanged(nameof(TerrainBiasStatus));
+        OnPropertyChanged(nameof(CanPlaySelectedPartyTrack));
         OnPropertyChanged(nameof(CanAdjustTerrainBias));
         OnPropertyChanged(nameof(CanTerrainIrrigationControl));
         OnPropertyChanged(nameof(CanStartPartyMode));
