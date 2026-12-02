@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.0"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.02-random-idle-personality-15-120s"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-auto-memory-recovery"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -80,67 +80,6 @@ void requestOperatingMode(RobotOperatingMode mode) {
   pendingModeTransition = true;
   modeTransitionAt = millis();
   connectionState = CONN_MODE_SWITCHING;
-}
-
-// A recovery reboot restores the already-persisted app-selected operating mode.
-// The pending marker remains set until MQTT/TLS successfully reconnects, which
-// prevents repeated allocation failures during one recovery boot from rebooting
-// the robot indefinitely.
-void serviceAutomaticMemoryRecovery() {
-  if (!mqttManager.takeMemoryAllocationFailure()) return;
-
-  if (!memoryRecoveryStorageReady) {
-    Serial.println(">> [MEMORY RECOVERY] NVS unavailable; automatic restart cancelled to avoid an unguarded reboot loop.");
-    connectionState = CONN_REMOTE_RECOVERY;
-    return;
-  }
-
-  if (memoryRecoveryRebootUsed) {
-    Serial.println(">> [MEMORY RECOVERY] A recovery reboot has already been used in this connection episode. Remaining safely disconnected.");
-    mqttManager.stop();
-    connectionState = CONN_REMOTE_RECOVERY;
-    return;
-  }
-
-  // Persist the one-shot guard before restarting. The operating mode itself is
-  // already persisted by RobotConnectionModeStore when the app switch is accepted.
-  if (memoryRecoveryPreferences.putBool("pending", true) != sizeof(uint8_t)) {
-    Serial.println(">> [MEMORY RECOVERY] Could not persist reboot guard; restart cancelled.");
-    connectionState = CONN_REMOTE_RECOVERY;
-    return;
-  }
-  memoryRecoveryRebootUsed = true;
-
-  Serial.println(">> [MEMORY RECOVERY] Confirmed TLS allocation failure. Stopping outputs and restarting ESP32 once...");
-  setPump(false);
-  irrigationSequenceActive = false;
-  irrigationSequenceSpraying = false;
-  irrigationSequenceManual = false;
-  irrigationZoneLatched = false;
-  nozzleSweepActive = false;
-  manualTerrainModeActive = false;
-  manualMotorDir = CMD_STOP;
-  manualControlLeaseActive = false;
-  currentMode = MODE_MANUAL;
-  activeAutonomousMode = AUTO_NONE;
-  driveMotor(CMD_BRAKE, 0.0);
-
-  mqttManager.stop();
-  WiFi.setAutoReconnect(false);
-  WiFi.disconnect(false, false);
-  WiFi.mode(WIFI_OFF);
-  delay(150);
-  Serial.println(">> [MEMORY RECOVERY] Restarting into the previously selected operating mode.");
-  Serial.flush();
-  ESP.restart();
-}
-
-void clearAutomaticMemoryRecoveryGuardAfterMqttSuccess() {
-  if (!memoryRecoveryRebootUsed || !memoryRecoveryStorageReady) return;
-  if (memoryRecoveryPreferences.putBool("pending", false) == sizeof(uint8_t)) {
-    memoryRecoveryRebootUsed = false;
-    Serial.println(">> [MEMORY RECOVERY] MQTT/TLS recovered successfully; one-shot restart guard cleared.");
-  }
 }
 
 // BLE credential writes require an encrypted, bonded link. Just Works does
@@ -3026,6 +2965,67 @@ void executeCommand(char cmd) {
 	default:
 	  printMenu();
 	  break;
+  }
+}
+
+// A recovery reboot restores the already-persisted app-selected operating mode.
+// The pending marker remains set until MQTT/TLS successfully reconnects, which
+// prevents repeated allocation failures during one recovery boot from rebooting
+// the robot indefinitely.
+void serviceAutomaticMemoryRecovery() {
+  if (!mqttManager.takeMemoryAllocationFailure()) return;
+
+  if (!memoryRecoveryStorageReady) {
+    Serial.println(">> [MEMORY RECOVERY] NVS unavailable; automatic restart cancelled to avoid an unguarded reboot loop.");
+    connectionState = CONN_REMOTE_RECOVERY;
+    return;
+  }
+
+  if (memoryRecoveryRebootUsed) {
+    Serial.println(">> [MEMORY RECOVERY] A recovery reboot has already been used in this connection episode. Remaining safely disconnected.");
+    mqttManager.stop();
+    connectionState = CONN_REMOTE_RECOVERY;
+    return;
+  }
+
+  // Persist the one-shot guard before restarting. The operating mode itself is
+  // already persisted by RobotConnectionModeStore when the app switch is accepted.
+  if (memoryRecoveryPreferences.putBool("pending", true) != sizeof(uint8_t)) {
+    Serial.println(">> [MEMORY RECOVERY] Could not persist reboot guard; restart cancelled.");
+    connectionState = CONN_REMOTE_RECOVERY;
+    return;
+  }
+  memoryRecoveryRebootUsed = true;
+
+  Serial.println(">> [MEMORY RECOVERY] Confirmed TLS allocation failure. Stopping outputs and restarting ESP32 once...");
+  setPump(false);
+  irrigationSequenceActive = false;
+  irrigationSequenceSpraying = false;
+  irrigationSequenceManual = false;
+  irrigationZoneLatched = false;
+  nozzleSweepActive = false;
+  manualTerrainModeActive = false;
+  manualMotorDir = CMD_STOP;
+  manualControlLeaseActive = false;
+  currentMode = MODE_MANUAL;
+  activeAutonomousMode = AUTO_NONE;
+  driveMotor(CMD_BRAKE, 0.0);
+
+  mqttManager.stop();
+  WiFi.setAutoReconnect(false);
+  WiFi.disconnect(false, false);
+  WiFi.mode(WIFI_OFF);
+  delay(150);
+  Serial.println(">> [MEMORY RECOVERY] Restarting into the previously selected operating mode.");
+  Serial.flush();
+  ESP.restart();
+}
+
+void clearAutomaticMemoryRecoveryGuardAfterMqttSuccess() {
+  if (!memoryRecoveryRebootUsed || !memoryRecoveryStorageReady) return;
+  if (memoryRecoveryPreferences.putBool("pending", false) == sizeof(uint8_t)) {
+    memoryRecoveryRebootUsed = false;
+    Serial.println(">> [MEMORY RECOVERY] MQTT/TLS recovered successfully; one-shot restart guard cleared.");
   }
 }
 
