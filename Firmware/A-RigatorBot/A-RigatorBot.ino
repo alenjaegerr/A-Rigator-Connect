@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.1"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-audio-root-library-v2"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-audio-root-library-v3"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -935,7 +935,7 @@ bool audioAvailable = false;
 uint8_t audioVolume = 25;
 
 // Root-directory DFPlayer catalog. Startup is 0001; idle clips are 0008-0010;
-// the ten user music tracks begin at 0023 and continue through 0032.
+// victory is 0023; music occupies 0024-0033.
 enum RobotSoundEffect : uint8_t {
   SFX_STARTUP=1, SFX_READY=2, SFX_SHUTDOWN=3, SFX_APP_CONNECTED=4,
   SFX_APP_DISCONNECTED=5, SFX_IRRIGATION_START=6, SFX_WATER_SPRAY=7,
@@ -944,9 +944,9 @@ enum RobotSoundEffect : uint8_t {
   SFX_AUTONOMOUS_STOP=13, SFX_OBSTACLE_DETECTED=14,
   SFX_OBSTACLE_CLEARED=15, SFX_NAVIGATION_COMPLETE=16,
   SFX_WATER_LOW=17, SFX_BATTERY_LOW=18, SFX_SYSTEM_ERROR=19,
-  SFX_EMERGENCY_STOP=20, SFX_FUNNY_CONFIRMATION=21, SFX_VICTORY=22
+  SFX_EMERGENCY_STOP=20, SFX_FUNNY_CONFIRMATION=21, SFX_VICTORY=23
 };
-static const uint16_t MUSIC_ROOT_FIRST_FILE=23;
+static const uint16_t MUSIC_ROOT_FIRST_FILE=24;
 static const uint8_t MUSIC_TRACK_COUNT=10;
 static const uint16_t MUSIC_ROOT_LAST_FILE=MUSIC_ROOT_FIRST_FILE + MUSIC_TRACK_COUNT - 1;
 bool waterLowAudioWarningActive=false;
@@ -1126,7 +1126,7 @@ void serviceBleControlCommands() {
     const int track = payload["track"] | -1;
     if (!setMusicTrack(track)) {
       bleCommandExecution = false;
-      publishBleControlAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0023-0032");
+      publishBleControlAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0024-0033");
       return;
     }
   } else if (command == "irrigation_profile") {
@@ -1706,7 +1706,7 @@ bool setMusicTrack(int track) {
   }
   if (!audioAvailable) return false;
 
-  // App music IDs 1-10 map to root files 0023-0032.
+  // App music IDs 1-10 map to root files 0024-0033.
   // Startup is 0001; idle clips are 0008-0010; other effects occupy 0002-0022.
   playAudioTrack((uint16_t)(MUSIC_ROOT_FIRST_FILE + track - 1));
   return true;
@@ -2492,7 +2492,7 @@ void serviceMqttCommands() {
     const int track = payload["track"] | -1;
     if (!setMusicTrack(track)) {
       bleCommandExecution = false;
-      publishMqttCommandAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0023-0032");
+      publishMqttCommandAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0024-0033");
       return;
     }
   } else if (command == "irrigation_profile") {
