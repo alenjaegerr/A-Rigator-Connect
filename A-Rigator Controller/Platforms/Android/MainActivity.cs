@@ -119,7 +119,7 @@ namespace A_Rigator_Controller
                 if (intent?.Action != BluetoothAdapter.ActionStateChanged)
                     return;
 
-                var state = (State)intent.GetIntExtra(BluetoothAdapter.ExtraState, (int)State.Error);
+                var state = (State)intent.GetIntExtra(BluetoothAdapter.ExtraState, -1);
                 if (state == State.Off || state == State.TurningOff)
                     _onStateChanged(false);
                 else if (state == State.On)
