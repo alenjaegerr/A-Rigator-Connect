@@ -94,7 +94,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         SteerLeftCommand = new Command(async () => await SetSteeringAsync(RobotControlCommand.SteerLeft), () => CanManualControl);
         SteerRightCommand = new Command(async () => await SetSteeringAsync(RobotControlCommand.SteerRight), () => CanManualControl);
         SteerCenterCommand = new Command(async () => await SetSteeringAsync(RobotControlCommand.SteerCenter), () => CanManualControl);
-        StartManualTerrainCommand = new Command(async () => await SetManualTerrainModeAsync(true), () => CanManualControl && !IsManualTerrainModeActive);
+        StartManualTerrainCommand = new Command(async () => await SetManualTerrainModeAsync(true), () => CanManualControl);
         StopManualTerrainCommand = new Command(async () => await SetManualTerrainModeAsync(false), () => CanControl && IsManualTerrainModeActive);
         NozzleSweepLeftCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepLeft, "Left sweep"), () => CanManualControl || CanTerrainIrrigationControl);
         NozzleSweepBackCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepBack, "Back sweep"), () => CanManualControl || CanTerrainIrrigationControl);
@@ -496,7 +496,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         private set => SetField(ref _message, value);
     }
 
-    public bool IsConnected => !IsModeSwitchFailed && _communicationService.ConnectionState == ConnectionState.Connected;
+    // A mode-switch UI warning must not masquerade as a lost transport.
+    // The communication service's live connection state is authoritative.
+    public bool IsConnected => _communicationService.ConnectionState == ConnectionState.Connected;
 
     public bool IsConnecting => IsModeTransitioning || _communicationService.ConnectionState is ConnectionState.Connecting or ConnectionState.Reconnecting;
 
@@ -518,9 +520,11 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool IsAutonomous => _latestStatus?.Mode == OperatingMode.Automatic;
 
-    public bool CanStartAutonomous => CanControl && !IsAutonomous;
+    // App controls are gated by transport availability only. The ESP32 validates
+    // the actual operating mode and hardware interlocks when each command arrives.
+    public bool CanStartAutonomous => CanControl;
 
-    public bool CanStopAutonomous => CanControl && IsAutonomous;
+    public bool CanStopAutonomous => CanControl;
 
     public bool IsTerrainModeActive => string.Equals(_latestStatus?.AutonomousMode, "TERRAIN", StringComparison.OrdinalIgnoreCase);
 
@@ -559,13 +563,15 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool CanPlaySelectedPartyTrack => CanStartPartyMode && SelectedMusicTrackIndex > 0;
 
-    public bool CanStopPathway => CanControl && IsAutonomous && IsPathwayModeActive;
+    public bool CanStopPathway => CanControl;
 
-    public bool CanAdjustTerrainBias => CanControl && IsAutonomous && IsTerrainModeActive;
+    public bool CanAdjustTerrainBias => CanControl;
 
-    public bool CanTerrainIrrigationControl => CanControl && IsAutonomous && IsTerrainModeActive;
+    public bool CanTerrainIrrigationControl => CanControl;
 
-    public bool CanStartPartyMode => CanControl && _latestStatus?.EmergencyStopLatched != true && _latestStatus?.PumpIsOn != true && !IsAutonomous && !_isManualTerrainModeActive && !_pumpRequested && _activeMotorCommand is null && !_isNozzleSweepActive && !_isPartySequenceRunning;
+    // Do not use stale telemetry or local activity flags to hide controls.
+    // The robot remains authoritative for mode and emergency-stop validation.
+    public bool CanStartPartyMode => CanControl;
 
     public bool IsPartySequenceRunning => _isPartySequenceRunning;
 
@@ -611,9 +617,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool CanStopTerrain => CanControl && IsAutonomous && IsTerrainModeActive;
+    public bool CanStopTerrain => CanControl;
 
-    public bool CanManualControl => CanControl && !IsAutonomous;
+    public bool CanManualControl => CanControl;
 
     public bool IsManualTerrainModeActive
     {
