@@ -53,6 +53,8 @@
                 </VerticalStackLayout>
             </Border>
 
+            <views:ExperienceSettingsView />
+
             <Label Text="{Binding Message}" FontSize="13" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" />
         </VerticalStackLayout>
     </ScrollView>
