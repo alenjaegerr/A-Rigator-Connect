@@ -112,6 +112,7 @@ public partial class AppShell : Shell
 
         Routing.RegisterRoute("pathway", typeof(PathwayModePage));
         Routing.RegisterRoute("terrain", typeof(TerrainModePage));
+        Routing.RegisterRoute("party-mode", typeof(PartyModePage));
         Routing.RegisterRoute("irrigation-profiles", typeof(IrrigationProfilesPage));
         Routing.RegisterRoute("settings", typeof(SettingsPage));
 
