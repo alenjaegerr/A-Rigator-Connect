@@ -105,6 +105,26 @@
                 </VerticalStackLayout>
             </Border>
 
+            <Border IsVisible="{Binding IsModeSwitchFailed}"
+                    Padding="16"
+                    BackgroundColor="{AppThemeBinding Light=#FFF0D3, Dark=#3B3020}"
+                    Stroke="{AppThemeBinding Light=#E8C16D, Dark=#8B6B2D}"
+                    StrokeShape="RoundRectangle 16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="MODE SWITCH NOT CONFIRMED"
+                           FontSize="12" FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
+                    <Label Text="{Binding ModeSwitchFailureMessage}"
+                           FontSize="13"
+                           TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
+                    <Button Text="TRY AGAIN" Command="{Binding RetryModeSwitchCommand}"
+                            MinimumHeightRequest="46" BackgroundColor="#176B45" TextColor="White" />
+                    <Button Text="GO BACK" Command="{Binding GoBackConnectionModeCommand}"
+                            MinimumHeightRequest="46" BackgroundColor="{AppThemeBinding Light=#E1F1E5, Dark=#34443A}"
+                            TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
+                </VerticalStackLayout>
+            </Border>
+
             <Border IsVisible="{Binding IsDisconnectedNoticeVisible}" Padding="16" BackgroundColor="{AppThemeBinding Light=#FFF0D3, Dark=#3B3020}" Stroke="{AppThemeBinding Light=#E8C16D, Dark=#8B6B2D}" StrokeShape="RoundRectangle 16">
                 <VerticalStackLayout Spacing="10">
                     <Label Text="{Binding ConnectionNoticeTitle}" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
