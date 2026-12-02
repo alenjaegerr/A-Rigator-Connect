@@ -1012,6 +1012,9 @@ void publishBleControlAck(const String& commandId, const char* status,
   doc["status"] = status;
   doc["code"] = code;
   doc["message"] = message;
+  doc["musicTrack"] = selectedMusicTrack;
+  doc["musicFileNumber"] = selectedMusicTrack == 0 ? 0 :
+      (MUSIC_ROOT_FIRST_FILE + selectedMusicTrack - 1);
   String payload;
   serializeJson(doc, payload);
   bleControlAckCharacteristic->setValue(payload.c_str());
@@ -1590,6 +1593,8 @@ bool setAudioVolume(int requestedVolume) {
 
 void playAudioTrack(uint16_t trackNumber) {
   if (!audioAvailable || trackNumber == 0) return;
+  // Idle/personality clips must never take ownership away from a selected song.
+  if (userMusicPlaybackActive && trackNumber >= SFX_IDLE_1 && trackNumber <= SFX_IDLE_3) return;
   const bool isWarning = (trackNumber == SFX_OBSTACLE_DETECTED || trackNumber == SFX_WATER_LOW || trackNumber == SFX_BATTERY_LOW || trackNumber == SFX_SYSTEM_ERROR || trackNumber == SFX_EMERGENCY_STOP);
   const unsigned long now = millis();
 
@@ -1700,8 +1705,8 @@ bool setMusicTrack(int track) {
   selectedMusicTrack = (uint8_t)track;
   userMusicPlaybackActive = track > 0;
   if (track == 0) {
+    // No Music is a silent stop command. Never replace a stopped song with an SFX.
     if (audioAvailable) audioPlayer.stop();
-    playAudioTrack(SFX_FUNNY_CONFIRMATION);
     return true;
   }
   if (!audioAvailable) return false;
@@ -1741,20 +1746,20 @@ void serviceVictoryAudio() {
 void serviceAudioAnnouncements() {
   const unsigned long now = millis();
 
+  // A user-selected song owns the audio channel, including over delayed
+  // startup/readiness and idle/personality announcements.
+  if (userMusicPlaybackActive || selectedMusicTrack != 0) {
+    idleSoundStartedAt = 0;
+    idleSoundIntervalMs = 0;
+    return;
+  }
+
   // Give the startup cue time to finish before announcing readiness.
   if (readyAnnouncementPending && now - startupAnnouncementAt >= 6000UL &&
       (int32_t)(warningAudioPriorityUntil - now) <= 0) {
     readyAnnouncementPending = false;
     playAudioTrack(SFX_READY);
     Serial.println(">> [AUDIO] Ready announcement triggered.");
-  }
-
-  // User-selected music owns playback during Party Mode and in Pathway/Terrain.
-  // Never let idle/personality clips overwrite it; safety alerts remain higher priority.
-  if (userMusicPlaybackActive || selectedMusicTrack != 0) {
-    idleSoundStartedAt = 0;
-    idleSoundIntervalMs = 0;
-    return;
   }
 
   const bool moving = !irrigationSequenceActive &&
@@ -2327,6 +2332,9 @@ void publishMqttCommandAck(const String& commandId, const char* status,
   ack["status"] = status;
   ack["code"] = code;
   ack["message"] = message;
+  ack["musicTrack"] = selectedMusicTrack;
+  ack["musicFileNumber"] = selectedMusicTrack == 0 ? 0 :
+      (MUSIC_ROOT_FIRST_FILE + selectedMusicTrack - 1);
   ack["timestamp"] = (uint32_t)time(nullptr);
   String output;
   serializeJson(ack, output);
