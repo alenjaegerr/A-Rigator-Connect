@@ -37,18 +37,6 @@ public partial class SettingsPage : ContentPage
         }
     }
 
-    private async void OnRobotSetupClicked(object sender, EventArgs e)
-    {
-        try
-        {
-            await Shell.Current.GoToAsync("//setup/remote-connection");
-        }
-        catch
-        {
-            await DisplayAlert("Couldn't open connection settings", "Please return to the Home screen and try again.", "OK");
-        }
-    }
-
     private async void OnFactoryResetClicked(object sender, EventArgs e)
     {
         var firstConfirmation = await DisplayAlert(
@@ -94,38 +82,47 @@ public partial class SettingsPage : ContentPage
         }
     }
 
-    private async void OnForgetWifiClicked(object sender, EventArgs e)
+    private async void OnUpdateWifiClicked(object sender, EventArgs e)
     {
         var confirmed = await DisplayAlert(
-            "Forget saved Wi-Fi?",
-            "A-Rigator will disconnect from its saved router network. Local Bluetooth control will still work. Your robot pairing, account, and irrigation profiles will stay unchanged.",
-            "Forget network",
-            "Keep network");
+            "Update A-Rigator's Wi-Fi?",
+            "A-Rigator will erase its currently saved router network and return to Local Bluetooth mode. You'll reconnect nearby, choose a new Wi-Fi network, and enter its password. Remote access will remain unavailable until the new network connects successfully.",
+            "Continue",
+            "Cancel");
         if (!confirmed) return;
 
         try
         {
-            var alreadyKnown = await _robotProvisioningService.CheckAvailabilityAsync();
-            if (alreadyKnown)
-            {
-                await _robotProvisioningService.ConnectAsync();
-            }
-            else
-            {
-                var devices = await _robotProvisioningService.ScanForRobotsAsync();
-                if (devices.Count == 0)
-                {
-                    await DisplayAlert("A-Rigator not found", "Bring A-Rigator nearby and turn it on, then try again.", "OK");
-                    return;
-                }
-                await _robotProvisioningService.ConnectToRobotAsync(devices[0].DeviceId);
-            }
+            // Remote Mode must hand control back to BLE before credentials can
+            // be changed. This uses the existing MQTT -> Local transition.
+            if (_robotCommunicationService.PreferredConnectionMode == RobotConnectionMode.IoT)
+                await _robotCommunicationService.SwitchConnectionModeAsync(RobotConnectionMode.BLE);
+
+            if (_robotCommunicationService.ConnectionState != ConnectionState.Disconnected)
+                await _robotCommunicationService.DisconnectAsync();
+
+            // BLE provisioning is deliberately performed before Wi-Fi is
+            // enabled, preventing an old SSID from immediately triggering TLS.
+            await _robotProvisioningService.ConnectAsync();
             var result = await _robotProvisioningService.ForgetSavedWifiAsync();
-            await DisplayAlert(result.Success ? "Wi-Fi forgotten" : "Couldn't forget Wi-Fi", result.Message, "OK");
+            if (!result.Success)
+            {
+                await DisplayAlert("Couldn't update Wi-Fi", result.Message, "OK");
+                return;
+            }
+
+            _robotCommunicationService.PreferredConnectionMode = RobotConnectionMode.BLE;
+            if (Shell.Current is AppShell appShell)
+                await appShell.BeginWifiReplacementFlowAsync();
+            else
+                await DisplayAlert("Wi-Fi cleared", "Reconnect to A-Rigator over Bluetooth to choose its new Wi-Fi network.", "OK");
         }
-        catch
+        catch (Exception ex)
         {
-            await DisplayAlert("Couldn't reach A-Rigator", "Keep the robot nearby, make sure Bluetooth is enabled, and try again.", "OK");
+            await DisplayAlert(
+                "Couldn't start Wi-Fi setup",
+                $"A-Rigator must be nearby and reachable over its current connection. No new network has been configured.\n\n{ex.Message}",
+                "OK");
         }
     }
 
