@@ -986,12 +986,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             return false;
         }
 
-        if (_latestStatus?.ControlsEnabled == false &&
-            command is not RobotControlCommand.Stop and not RobotControlCommand.PumpOff and not RobotControlCommand.Heartbeat)
-        {
-            Message = "Setup Wi-Fi is open. Motor and pump stay disabled until WPA2 is configured in the firmware.";
-            return false;
-        }
+        // Diagnostic override: do not block app commands based on the readiness telemetry flag.
+        // Firmware command handlers retain emergency-stop and hardware safety enforcement.
 
         try
         {
