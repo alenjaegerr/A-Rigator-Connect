@@ -643,14 +643,13 @@ bool stopBleDiscovery() {
     if (bleControlService != nullptr) {
       BLEService* service = bleControlService;
       bleServer->removeService(service);
-      // The legacy service map only erases its entries; it does not own
-      // or delete the service/characteristic C++ allocations.
+      // Unregister the service before releasing its characteristic objects.
       delete bleControlCommandCharacteristic;
       delete bleControlAckCharacteristic;
       delete bleControlTelemetryCharacteristic;
       // BLEService has a private destructor in Arduino-ESP32 3.3.12.
-      // removeService() unregisters/deletes its native GATT service; the
-      // BLE library owns the C++ BLEService object's lifetime.
+      // removeService() unregisters the native GATT service. Do not delete
+      // the C++ BLEService: its destructor is private in this core version.
       bleControlService = nullptr;
       bleControlCommandCharacteristic = nullptr;
       bleControlAckCharacteristic = nullptr;
