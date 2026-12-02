@@ -56,6 +56,7 @@ namespace A_Rigator_Controller
             builder.Services.AddSingleton<IRobotCloudService, RobotCloudService>();
             builder.Services.AddSingleton<ISupabaseSyncService, SupabaseSyncService>();
             builder.Services.AddSingleton<IRobotExperienceSettingsService, RobotExperienceSettingsService>();
+            builder.Services.AddSingleton<IRobotAlertNotificationService, RobotAlertNotificationService>();
 
             // One shared dashboard state keeps Home, Control and Telemetry in sync.
             builder.Services.AddSingleton<DashboardViewModel>();
