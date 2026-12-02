@@ -27,7 +27,7 @@
                             ItemsSource="{Binding LedEffectOptionsList}"
                             SelectedItem="{Binding SelectedLedEffect}" />
                     <Label Text="Solid stays on · Pulse switches every second · Flash switches every 200 ms · Off disables the lights." FontSize="11" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
-                    <Button Text="PLAY SELECTED SONG" Command="{Binding PlayPartyTrackCommand}" IsEnabled="{Binding CanStartPartyMode}" MinimumHeightRequest="50" BackgroundColor="#176B45" TextColor="White" />
+                    <Button Text="PLAY SELECTED SONG" Command="{Binding PlayPartyTrackCommand}" IsEnabled="{Binding CanPlaySelectedPartyTrack}" MinimumHeightRequest="50" BackgroundColor="#176B45" TextColor="White" />
                 </VerticalStackLayout>
             </Border>
 
