@@ -1654,6 +1654,7 @@ bool setLedEffect(const String& requestedEffect) {
 
 bool setMusicTrack(int track) {
   if (track < 0 || track > 10) return false;
+  if (track > 0 && !audioAvailable) return false;
   selectedMusicTrack = (uint8_t)track;
   if (track == 0) {
     if (audioAvailable) audioPlayer.stop();
