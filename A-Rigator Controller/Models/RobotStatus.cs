@@ -55,6 +55,10 @@ public sealed class RobotStatus
     public float? WaterLevelPercent { get; init; }
     public int? AudioVolume { get; init; }
 
+    // Robot-authoritative selected music state; file number confirms the SD-root mapping.
+    public int? MusicTrack { get; init; }
+    public int? MusicFileNumber { get; init; }
+
     public bool? LedOutputEnabled { get; init; }
 
     public float? ObstacleDistanceCm { get; init; }
