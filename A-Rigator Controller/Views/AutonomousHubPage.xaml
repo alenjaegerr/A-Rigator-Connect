@@ -30,7 +30,7 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="PATHWAY MODE" FontSize="12" FontAttributes="Bold" TextColor="#238653" />
                     <Label Text="Follow a designated pathway" FontSize="21" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
-                    <Label Text="Available: line tracing using both line sensors, with the selected irrigation profile applied before the run." FontSize="13" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Label Text="Line tracing with obstacle stopping. Both line sensors detecting the irrigation marker together triggers the selected watering profile; the marker must be cleared before it can trigger again." FontSize="13" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                     <Label Text="Open the dedicated Pathway screen to start and stop line-following and monitor the line sensors and obstacle distance." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                     <Button Text="OPEN PATHWAY MODE" Clicked="OnPathwayModeClicked" MinimumHeightRequest="46" BackgroundColor="#176B45" TextColor="White" />
                     <Border Padding="9,6" HorizontalOptions="Start" BackgroundColor="{AppThemeBinding Light=#E8F3EC, Dark=#263B2D}" StrokeThickness="0" StrokeShape="RoundRectangle 10">
@@ -64,7 +64,7 @@
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=#FFF3DA, Dark=#342B1B}" Stroke="{AppThemeBinding Light=#E8C16D, Dark=#80652F}" StrokeShape="RoundRectangle 14">
                 <VerticalStackLayout Spacing="6">
                     <Label Text="CURRENT FIRMWARE CAPABILITY" FontSize="11" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
-                    <Label Text="Pathway uses the two line sensors and selected irrigation profile. Terrain uses continuous forward propulsion and steering oscillation with operator bias. Terrain does not currently provide obstacle avoidance." FontSize="13" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
+                    <Label Text="Pathway follows the line and runs the selected irrigation sequence at marked zones. Terrain uses continuous forward propulsion and steering oscillation with operator bias; obstacle avoidance is not active in Terrain. Party Mode is stationary entertainment only." FontSize="13" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
                     <Label Text="{Binding ModeStatus}" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
                     <Button Text="EMERGENCY STOP AUTONOMOUS" Command="{Binding StopAutonomousCommand}" IsEnabled="{Binding CanStopAutonomous}" MinimumHeightRequest="48" BackgroundColor="#A23A32" TextColor="White" />
                 </VerticalStackLayout>
