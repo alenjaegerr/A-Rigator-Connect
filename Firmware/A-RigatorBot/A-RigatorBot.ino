@@ -2601,6 +2601,7 @@ void printMenu() {
   Serial.println("  c : Steer Center (90 deg)");
   Serial.println("  p : Toggle Water Pump     |  r : Reset Motor Shield");
   Serial.println("  q : Forget Router Wi-Fi   |  m : Toggle Autonomous Mode");
+  Serial.println("  BLE ON / BLE OFF / BLE STATUS: Diagnostic BLE stack controls");
   Serial.println("  FACTORY-RESET            : Restore brand-new robot defaults (2-step confirm)");
   Serial.println("  t : Read Sensors          |  STATUS : Print system status");
   Serial.println("  LED ON / LED OFF / LED AUTO: Test strips or resume automatic indications");
@@ -2665,6 +2666,38 @@ void executeSerialLine(String line) {
       currentMode == MODE_AUTONOMOUS ? "AUTONOMOUS" : "MANUAL", pumpState ? "ON" : "OFF",
       irrigationSequenceActive ? "RUNNING" : "IDLE", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "DISCONNECTED",
       WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "none");
+    return;
+  }
+  if (line == "BLE STATUS") {
+    Serial.printf(">> [BLE][STATUS] Stack: %s | Client: %s | Operating mode: %s | Wi-Fi: %s\n",
+      bleStackActive ? "ON" : "OFF",
+      bleClientConnected ? "CONNECTED" : "DISCONNECTED",
+      operatingModeName(),
+      WiFi.status() == WL_CONNECTED ? "CONNECTED" : "OFFLINE");
+    Serial.printf(">> [BLE][MEM] Free heap: %u B | Minimum free heap: %u B | Largest free block: %u B\n",
+      ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap());
+    return;
+  }
+  if (line == "BLE OFF") {
+    if (!bleStackActive) {
+      Serial.println(">> [BLE] Already OFF (firmware stack flag).");
+    } else {
+      Serial.println(">> [BLE] Diagnostic shutdown requested from Serial.");
+      stopBleDiscovery();
+      Serial.printf(">> [BLE] OFF command complete. Free heap: %u B | Largest free block: %u B\n",
+        ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    }
+    return;
+  }
+  if (line == "BLE ON") {
+    if (bleStackActive) {
+      Serial.println(">> [BLE] Already ON (firmware stack flag).");
+    } else if (startBleDiscovery()) {
+      Serial.printf(">> [BLE] ON command complete; advertising should now be active. Free heap: %u B | Largest free block: %u B\n",
+        ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    } else {
+      Serial.println(">> [BLE] ON command failed; see initialization diagnostics above.");
+    }
     return;
   }
   if (line == "LED ON") {
