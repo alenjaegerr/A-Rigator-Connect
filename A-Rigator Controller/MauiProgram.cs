@@ -68,6 +68,7 @@ namespace A_Rigator_Controller
             builder.Services.AddTransient<AutonomousHubPage>();
             builder.Services.AddTransient<PathwayModePage>();
             builder.Services.AddTransient<TerrainModePage>();
+            builder.Services.AddTransient<PartyModePage>();
             builder.Services.AddTransient<IrrigationProfilesPage>();
             builder.Services.AddTransient<PairingPage>();
             builder.Services.AddTransient<AccountPage>();
