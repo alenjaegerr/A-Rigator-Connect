@@ -138,10 +138,20 @@ public partial class AppShell : Shell
 
     public async Task ResumeFirstTimeSetupAfterFactoryResetAsync()
     {
-        Preferences.Remove("arigator_setup_completed");
+        // The ESP32 restarts immediately after accepting the reset command.
+        // Do not request another status read, reconnect, or wait for BLE to
+        // reappear. Clear only local setup/pairing preferences; cloud identity
+        // and account data are intentionally preserved.
         _dashboardViewModel.StopMonitoring();
+        Preferences.Remove("arigator_setup_completed");
+        Preferences.Remove("arigator_robot_hardware_id");
+        Preferences.Remove("arigator_preferred_connection_mode");
+        Preferences.Remove("DarkModeEnabled");
+        if (Application.Current is not null)
+            Application.Current.UserAppTheme = AppTheme.Unspecified;
+
         _robotCommunicationService.PreferredConnectionMode = RobotConnectionMode.BLE;
-        await _pairingPage.BeginDiscoveryFlowAsync(isRemoteSetup: false);
+        _pairingPage.ResetToFirstTimeOnboarding();
         await GoToAsync("//setup/pairing");
     }
 
