@@ -937,7 +937,12 @@ static const unsigned long IRRIGATION_CHATTER_INTERVAL_MS = 75000UL;
 float batteryVoltage = 0.0f;
 bool batteryVoltageValid = false;
 unsigned long lastBatteryRead = 0;
-static const unsigned long BATTERY_SAMPLE_INTERVAL_MS = 1000;
+static const unsigned long BATTERY_SAMPLE_INTERVAL_MS = 100;
+static const uint8_t BATTERY_AVERAGE_SAMPLE_COUNT = 20;
+uint16_t batteryVoltageSamples[BATTERY_AVERAGE_SAMPLE_COUNT] = {};
+uint8_t batteryVoltageSampleIndex = 0;
+uint8_t batteryVoltageSampleCount = 0;
+uint32_t batteryVoltageSampleTotal = 0;
 bool batterySerialMonitorEnabled = false;
 unsigned long lastBatterySerialPrintAt = 0;
 static const unsigned long BATTERY_SERIAL_PRINT_INTERVAL_MS = 1000;
@@ -1686,26 +1691,27 @@ void readBatteryVoltage() {
   if (now - lastBatteryRead < BATTERY_SAMPLE_INTERVAL_MS) return;
   lastBatteryRead = now;
 
-  uint32_t totalMilliVolts = 0;
-  uint8_t validSamples = 0;
-  for (uint8_t i = 0; i < 10; ++i) {
-    const uint32_t sampleMilliVolts = analogReadMilliVolts(BATTERY_ADC_PIN);
-    // A zero/invalid ADC result must not be interpreted as a depleted battery.
-    if (sampleMilliVolts > 0 && sampleMilliVolts <= 3300) {
-      totalMilliVolts += sampleMilliVolts;
-      ++validSamples;
-    }
+  const uint32_t sampleMilliVolts = analogReadMilliVolts(BATTERY_ADC_PIN);
+  // Ignore invalid ADC samples instead of allowing a single glitch to drag
+  // the rolling average down or falsely indicate a depleted battery.
+  if (sampleMilliVolts == 0 || sampleMilliVolts > 3300) return;
+
+  if (batteryVoltageSampleCount == BATTERY_AVERAGE_SAMPLE_COUNT) {
+    batteryVoltageSampleTotal -= batteryVoltageSamples[batteryVoltageSampleIndex];
+  } else {
+    ++batteryVoltageSampleCount;
   }
 
-  // Require a stable set of ADC samples before enabling voltage-based warnings.
-  // This prevents an unconfigured/disconnected ADC input from falsely latching
-  // the low-battery LED/audio indication during startup.
-  if (validSamples < 8) {
-    batteryVoltageValid = false;
-    return;
-  }
+  batteryVoltageSamples[batteryVoltageSampleIndex] = (uint16_t)sampleMilliVolts;
+  batteryVoltageSampleTotal += sampleMilliVolts;
+  batteryVoltageSampleIndex =
+    (batteryVoltageSampleIndex + 1) % BATTERY_AVERAGE_SAMPLE_COUNT;
 
-  const float adcVoltage = (totalMilliVolts / (float)validSamples) / 1000.0f;
+  // Wait for a complete 20-sample / ~2-second window before publishing voltage.
+  if (batteryVoltageSampleCount < BATTERY_AVERAGE_SAMPLE_COUNT) return;
+
+  const float adcVoltage =
+    (batteryVoltageSampleTotal / (float)BATTERY_AVERAGE_SAMPLE_COUNT) / 1000.0f;
   if (adcVoltage < 0.05f || adcVoltage > 3.30f) {
     batteryVoltageValid = false;
     return;
