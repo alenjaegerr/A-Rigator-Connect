@@ -52,6 +52,15 @@
                 </VerticalStackLayout>
             </Border>
 
+            <Border Padding="18" BackgroundColor="{AppThemeBinding Light=White, Dark=#1C2820}" Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" StrokeShape="RoundRectangle 20">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="PARTY MODE" FontSize="12" FontAttributes="Bold" TextColor="#A46ACB" />
+                    <Label Text="Give A-Rigator a break from gardening." FontSize="21" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
+                    <Label Text="Play any of the ten additional songs or start a random party sequence with binary LED effects. Party Mode requires the robot to be stationary." FontSize="13" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Button Text="OPEN PARTY MODE" Clicked="OnPartyModeClicked" MinimumHeightRequest="46" BackgroundColor="#76509A" TextColor="White" />
+                </VerticalStackLayout>
+            </Border>
+
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=#FFF3DA, Dark=#342B1B}" Stroke="{AppThemeBinding Light=#E8C16D, Dark=#80652F}" StrokeShape="RoundRectangle 14">
                 <VerticalStackLayout Spacing="6">
                     <Label Text="CURRENT FIRMWARE CAPABILITY" FontSize="11" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
