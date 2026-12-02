@@ -247,17 +247,24 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public RobotConnectionMode PreferredConnectionMode => _communicationService.PreferredConnectionMode;
 
-    public string ConnectionModeLabel => PreferredConnectionMode == RobotConnectionMode.BLE
+    // The firmware-reported mode wins whenever telemetry is available. The
+    // saved phone preference is only a fallback before the first robot update.
+    private RobotConnectionMode DisplayedConnectionMode =>
+        _latestStatus?.ConnectionMode is RobotConnectionMode.BLE or RobotConnectionMode.IoT
+            ? _latestStatus.ConnectionMode
+            : PreferredConnectionMode;
+
+    public string ConnectionModeLabel => DisplayedConnectionMode == RobotConnectionMode.BLE
         ? "Local"
         : "Remote";
 
-    public string ConnectionModeDescription => PreferredConnectionMode == RobotConnectionMode.BLE
+    public string ConnectionModeDescription => DisplayedConnectionMode == RobotConnectionMode.BLE
         ? "Control A-Rigator when you're nearby. No internet needed."
         : "Control A-Rigator over the internet, wherever you are.";
 
-    public bool IsBleModeSelected => PreferredConnectionMode == RobotConnectionMode.BLE;
+    public bool IsBleModeSelected => DisplayedConnectionMode == RobotConnectionMode.BLE;
 
-    public bool IsRemoteModeSelected => PreferredConnectionMode == RobotConnectionMode.IoT;
+    public bool IsRemoteModeSelected => DisplayedConnectionMode == RobotConnectionMode.IoT;
 
     public string LocalModeButtonText => IsBleModeSelected ? "Local · Selected" : "Local";
 
@@ -273,7 +280,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool IsDisconnectedNoticeVisible => _hasAttemptedConnection && !IsConnected && !IsConnecting;
 
-    public bool IsRemoteDisconnected => PreferredConnectionMode == RobotConnectionMode.IoT && IsDisconnectedNoticeVisible;
+    public bool IsRemoteDisconnected => DisplayedConnectionMode == RobotConnectionMode.IoT && IsDisconnectedNoticeVisible;
 
     public string ConnectionNoticeTitle => _hasEverConnected
         ? "A-Rigator connection lost"
