@@ -50,6 +50,24 @@
             </Border>
 
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=White, Dark=#1C2820}" Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" StrokeShape="RoundRectangle 18">
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="TERRAIN IRRIGATION" FontSize="12" FontAttributes="Bold" TextColor="#2879A8" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="PUMP ON" Command="{Binding PumpOnCommand}" IsEnabled="{Binding CanTerrainIrrigationControl}" MinimumHeightRequest="52" BackgroundColor="#176B45" TextColor="White" />
+                        <Button Grid.Column="1" Text="PUMP OFF" Command="{Binding PumpOffCommand}" IsEnabled="{Binding IsConnected}" MinimumHeightRequest="52" BackgroundColor="#A23A32" TextColor="White" />
+                    </Grid>
+                    <Label Text="Nozzle sweep" FontAttributes="Bold" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="START FULL SWEEP" Command="{Binding NozzleSweepFullCommand}" IsEnabled="{Binding CanTerrainIrrigationControl}" MinimumHeightRequest="48" BackgroundColor="#2879A8" TextColor="White" />
+                        <Button Grid.Column="1" Text="STOP SWEEP" Command="{Binding NozzleSweepStopCommand}" IsEnabled="{Binding CanTerrainIrrigationControl}" MinimumHeightRequest="48" BackgroundColor="#52615A" TextColor="White" />
+                    </Grid>
+                    <Label Text="Pump and nozzle commands are available while Terrain Mode is active. Pump OFF remains available as a safety action." FontSize="11" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <views:ExperienceSettingsView />
+
+            <Border Padding="16" BackgroundColor="{AppThemeBinding Light=White, Dark=#1C2820}" Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" StrokeShape="RoundRectangle 18">
                 <VerticalStackLayout Spacing="10">
                     <Label Text="LIVE TELEMETRY" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
