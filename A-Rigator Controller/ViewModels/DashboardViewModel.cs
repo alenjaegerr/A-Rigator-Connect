@@ -249,10 +249,16 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     // The firmware-reported mode wins whenever telemetry is available. The
     // saved phone preference is only a fallback before the first robot update.
-    private RobotConnectionMode DisplayedConnectionMode =>
-        _latestStatus?.ConnectionMode is RobotConnectionMode.BLE or RobotConnectionMode.IoT
-            ? _latestStatus.ConnectionMode
-            : PreferredConnectionMode;
+    private RobotConnectionMode DisplayedConnectionMode
+    {
+        get
+        {
+            var reportedMode = _latestStatus?.ConnectionMode ?? RobotConnectionMode.Unknown;
+            return reportedMode is RobotConnectionMode.BLE or RobotConnectionMode.IoT
+                ? reportedMode
+                : PreferredConnectionMode;
+        }
+    }
 
     public string ConnectionModeLabel => DisplayedConnectionMode == RobotConnectionMode.BLE
         ? "Local"
@@ -286,7 +292,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         ? "A-Rigator connection lost"
         : "A-Rigator isn't connected yet";
 
-    public string ConnectionRecoveryMessage => PreferredConnectionMode switch
+    public string ConnectionRecoveryMessage => DisplayedConnectionMode switch
     {
         RobotConnectionMode.IoT => "A-Rigator can't be reached right now. If you're nearby, choose Local for direct Bluetooth control without internet. Remote reconnection will continue when available.",
         RobotConnectionMode.BLE => _hasEverConnected
