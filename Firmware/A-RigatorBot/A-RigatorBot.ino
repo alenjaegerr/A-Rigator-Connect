@@ -1684,6 +1684,10 @@ void serviceAudioAnnouncements() {
     Serial.println(">> [AUDIO] Ready announcement triggered.");
   }
 
+  // User-selected music takes priority over routine personality chatter.
+  // Safety warnings remain able to interrupt music through playAudioTrack().
+  if (selectedMusicTrack != 0) return;
+
   const bool moving = !irrigationSequenceActive &&
       (manualMotorDir == CMD_CW || manualMotorDir == CMD_CCW ||
        (currentMode == MODE_AUTONOMOUS && activeAutonomousMode != AUTO_NONE));
@@ -1831,8 +1835,11 @@ void triggerEmergencyStop(const char* source) {
   driveMotor(CMD_BRAKE, 0.0);
   writeServo(STEER_SERVO_PIN, STEER_CENTER);
   writeServo(NOZZLE_SERVO_PIN, NOZZLE_CENTER);
+  ledManualOverride = true;
+  ledEffectMode = LED_EFFECT_OFF;
   setLedOutput(false);
   if (audioAvailable) audioPlayer.stop();
+  selectedMusicTrack = 0;
   playAudioTrack(7);
   Serial.printf(">> [EMERGENCY STOP] Latched by %s. Explicit reset required.\n", source);
 }
@@ -1848,6 +1855,8 @@ bool resetEmergencyStop() {
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
   emergencyStopLatched = false;
+  ledManualOverride = false;
+  ledEffectMode = LED_EFFECT_OFF;
   setLedOutput(true);
   Serial.println(">> [SAFETY] Emergency stop reset. Robot remains stopped; start commands required.");
   return true;
