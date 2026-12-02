@@ -137,8 +137,7 @@ public partial class SettingsPage : ContentPage
         if (_voltageCliLog.Length > maxCharacters)
             _voltageCliLog.Remove(0, _voltageCliLog.Length - maxCharacters);
         MainThread.BeginInvokeOnMainThread(() =>
-            VoltageCliOutputLabel.Text = "A-Rigator Voltage CLI
-" + _voltageCliLog.ToString());
+            VoltageCliOutputLabel.Text = "A-Rigator Voltage CLI\\n" + _voltageCliLog.ToString());
     }
 
     private void OnStopVoltageMonitorClicked(object sender, EventArgs e) => StopVoltageMonitor();
