@@ -268,7 +268,15 @@ public sealed class PairingViewModel : INotifyPropertyChanged
 
     public Task StartRemoteWifiSetupFlowAsync() => BeginDiscoveryFlowAsync(isRemoteSetup: true);
 
-    public async Task BeginDiscoveryFlowAsync(bool isRemoteSetup)
+    public Task BeginDiscoveryFlowAsync(bool isRemoteSetup) =>
+        BeginDiscoveryFlowAsync(isRemoteSetup, forceWifiProvisioning: false);
+
+    // Settings uses this after the previous router profile is erased over BLE.
+    // The destination is Remote, but discovery and credentials remain BLE-first.
+    public Task BeginWifiReplacementFlowAsync() =>
+        BeginDiscoveryFlowAsync(isRemoteSetup: true, forceWifiProvisioning: true);
+
+    private async Task BeginDiscoveryFlowAsync(bool isRemoteSetup, bool forceWifiProvisioning)
     {
         _isRemoteSetup = isRemoteSetup;
         OnPropertyChanged(nameof(IsRemoteSetup));
@@ -288,7 +296,7 @@ public sealed class PairingViewModel : INotifyPropertyChanged
         // Remote setup is verified over MQTT. BLE is only needed for local
         // control and first-time Wi-Fi provisioning; requiring BLE here makes
         // a robot with working Wi-Fi/MQTT appear offline after app reinstall.
-        if (isRemoteSetup)
+        if (isRemoteSetup && !forceWifiProvisioning)
         {
             _robotCommunicationService.PreferredConnectionMode = RobotConnectionMode.IoT;
             SavedWifiStatusMessage = "Checking A-Rigator's remote connection...";
@@ -306,9 +314,9 @@ public sealed class PairingViewModel : INotifyPropertyChanged
             catch { /* The new discovery attempt will report any real failure. */ }
         }
 
-        _robotCommunicationService.PreferredConnectionMode = isRemoteSetup
-            ? RobotConnectionMode.IoT
-            : RobotConnectionMode.BLE;
+        _robotCommunicationService.PreferredConnectionMode = forceWifiProvisioning
+            ? RobotConnectionMode.BLE
+            : isRemoteSetup ? RobotConnectionMode.IoT : RobotConnectionMode.BLE;
 
         try { await _robotProvisioningService.DisconnectAsync(); }
         catch { /* Clear any stale provisioning session before scanning. */ }
