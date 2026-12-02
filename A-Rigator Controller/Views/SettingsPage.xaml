@@ -34,7 +34,7 @@
                     <Label Text="ROBOT CONNECTIVITY" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" />
                     <Label Text="Wi-Fi network" FontSize="17" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#17231C, Dark=White}" />
                     <Label Text="Change the router network A-Rigator uses for remote access. The robot will briefly return to nearby Bluetooth setup while you choose a new network." FontSize="13" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" />
-                    <Button Text="UPDATE WI-FI SETTINGS" Clicked="OnUpdateWifiClicked" MinimumHeightRequest="48" BackgroundColor="#176B45" TextColor="White" />
+                    <Button x:Name="UpdateWifiSettingsButton" Text="UPDATE WI-FI SETTINGS" Clicked="OnUpdateWifiClicked" MinimumHeightRequest="48" BackgroundColor="#176B45" TextColor="White" />
                 </VerticalStackLayout>
             </Border>
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=White, Dark=#202A23}" Stroke="{AppThemeBinding Light=#D8E3DC, Dark=#3B4A40}" StrokeShape="RoundRectangle 16">
