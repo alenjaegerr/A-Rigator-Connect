@@ -1154,7 +1154,7 @@ void publishBleTelemetryIfDue() {
     if (blePayload.length() <= 500) {
       bleControlTelemetryCharacteristic->setValue(blePayload.c_str());
     } else {
-      Serial.printf(">> [BLE TELEMETRY] Compact payload too large: %u bytes\\n",
+      Serial.printf(">> [BLE TELEMETRY] Compact payload too large: %u bytes\n",
                     (unsigned)blePayload.length());
     }
   }
