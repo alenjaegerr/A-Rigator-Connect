@@ -90,6 +90,38 @@ internal static class RobotBleProtocol
         }, JsonOptions);
     }
 
+    public static string SerializeMusicTrack(int track)
+    {
+        if (track is < 0 or > 10) throw new ArgumentOutOfRangeException(nameof(track));
+        return JsonSerializer.Serialize(new
+        {
+            version = Version,
+            commandId = Guid.NewGuid().ToString("N"),
+            command = "music_track",
+            issuedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            payload = new { track }
+        }, JsonOptions);
+    }
+
+    public static string SerializeLedEffect(string effect)
+    {
+        var normalized = effect?.Trim().ToLowerInvariant() switch
+        {
+            "solid" => "solid",
+            "pulse" => "pulse",
+            "flash" => "flash",
+            _ => "off"
+        };
+        return JsonSerializer.Serialize(new
+        {
+            version = Version,
+            commandId = Guid.NewGuid().ToString("N"),
+            command = "led_effect",
+            issuedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            payload = new { effect = normalized }
+        }, JsonOptions);
+    }
+
     public static string SerializeAudioVolume(int volume)
     {
         if (volume is < 0 or > 30) throw new ArgumentOutOfRangeException(nameof(volume));
