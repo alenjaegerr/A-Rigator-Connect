@@ -144,9 +144,18 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
             await source.ConnectAsync(cancellationToken);
         await source.SendCommandAsync(command, cancellationToken);
 
+        // The request has been handed to the currently active transport. Update
+        // the preferred destination immediately so the dashboard and reconnect
+        // logic follow the user's choice while the ESP32 performs its handoff.
+        _preferredConnectionMode = mode;
+        Preferences.Set("arigator_preferred_connection_mode", mode.ToString());
+        _activeTransport = null;
+        _hasConnectedSuccessfully = false;
+        SetConnectionState(ConnectionState.Disconnected);
+
         // Firmware provides a 900 ms acknowledgement grace period before
         // shutting down the source radio/client. Allow a little extra time.
-        // Once acknowledged, finish the handoff even if the page is cancelled.
+        // The dashboard displays a transition overlay during this handoff.
         await Task.Delay(TimeSpan.FromMilliseconds(1200));
 
         try
@@ -159,11 +168,6 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
             // accepted the transition; stale source cleanup must not block it.
         }
 
-        _preferredConnectionMode = mode;
-        Preferences.Set("arigator_preferred_connection_mode", mode.ToString());
-        _activeTransport = null;
-        _hasConnectedSuccessfully = false;
-        SetConnectionState(ConnectionState.Disconnected);
     }
 
     public async Task<RobotStatus?> GetStatusAsync(CancellationToken cancellationToken = default)
