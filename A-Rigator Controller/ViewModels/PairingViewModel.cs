@@ -500,9 +500,13 @@ public sealed class PairingViewModel : INotifyPropertyChanged
                     : $"{devices.Count} robots found. Choose yours to connect.";
             }
         }
-        catch
+        catch (UnauthorizedAccessException ex)
         {
-            BleStatusMessage = "We couldn't find your robot. Check that Bluetooth is on and try again.";
+            BleStatusMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            BleStatusMessage = "We couldn't find your robot. Make sure Bluetooth is enabled and try again.";
         }
         finally
         {
