@@ -297,10 +297,28 @@ public sealed class PairingViewModel : INotifyPropertyChanged
     public Task BeginDiscoveryFlowAsync(bool isRemoteSetup) =>
         BeginDiscoveryFlowAsync(isRemoteSetup, forceWifiProvisioning: false);
 
-    // Settings uses this after the previous router profile is erased over BLE.
-    // The destination is Remote, but discovery and credentials remain BLE-first.
-    public Task BeginWifiReplacementFlowAsync() =>
-        BeginDiscoveryFlowAsync(isRemoteSetup: true, forceWifiProvisioning: true);
+    // Settings calls this only after the old Wi-Fi profile has been erased
+    // over the already-established BLE provisioning session. Reuse that same
+    // session and go straight to Wi-Fi selection; do not disconnect/re-scan BLE.
+    public async Task BeginWifiReplacementFlowAsync()
+    {
+        _isRemoteSetup = true;
+        OnPropertyChanged(nameof(IsRemoteSetup));
+        OnPropertyChanged(nameof(SuccessfulResultMessage));
+        OnPropertyChanged(nameof(CompletionButtonText));
+        ErrorMessage = string.Empty;
+        ResultMessage = string.Empty;
+        WifiPassword = string.Empty;
+        SelectedWifiNetwork = null;
+        NearbyWifiNetworks.Clear();
+        HasScannedWifiNetworks = false;
+        SavedWifiNetwork = null;
+        SavedWifiStatusMessage = "The previous Wi-Fi network was removed.";
+        IsBleConnected = true;
+        BleStatusMessage = "A-Rigator is connected over Bluetooth. Choose its replacement Wi-Fi network.";
+        SetStage(PairingStage.ConfigureWifi);
+        await ScanWifiNetworksAsync();
+    }
 
     private async Task BeginDiscoveryFlowAsync(bool isRemoteSetup, bool forceWifiProvisioning)
     {
