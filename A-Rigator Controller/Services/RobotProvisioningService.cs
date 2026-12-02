@@ -209,14 +209,57 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
             if (characteristic is null)
                 throw new InvalidOperationException(
                     "The connected A-Rigator BLE service does not expose robot telemetry. Verify the ESP32 firmware telemetry characteristic UUID and reconnect.");
-            var result = await characteristic.ReadAsync(cancellationToken);
-            var json = Encoding.UTF8.GetString(result.data);
             var statusOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
             statusOptions.Converters.Add(new JsonStringEnumConverter());
-            var status = JsonSerializer.Deserialize<RobotStatus>(json, statusOptions);
-            // operatingMode and connectionState are authoritative ESP32 telemetry.
+
+            // BLE may connect before the firmware's first telemetry publication.
+            // Never deserialize the initial "{}" value as a healthy, all-default
+            // robot snapshot (IDLE/OFF with every sensor silently unavailable).
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var result = await characteristic.ReadAsync(cancellationToken);
+                var json = Encoding.UTF8.GetString(result.data).Trim('\0', ' ', '\r', '\n');
+                if (json.Length > 2)
+                {
+                    try
+                    {
+                        using var document = JsonDocument.Parse(json);
+                        var root = document.RootElement;
+                        var hasCoreTelemetry =
+                            root.ValueKind == JsonValueKind.Object &&
+                            root.TryGetProperty("operatingMode", out _) &&
+                            root.TryGetProperty("state", out _) &&
+                            root.TryGetProperty("batteryVoltageValid", out _) &&
+                            root.TryGetProperty("waterSensorValid", out _) &&
+                            root.TryGetProperty("obstacleStopThresholdCm", out _) &&
+                            root.TryGetProperty("manualControlTimeoutMs", out _) &&
+                            root.TryGetProperty("lineGpio14", out _) &&
+                            root.TryGetProperty("lineGpio27", out _);
+
+                        if (hasCoreTelemetry)
+                        {
+                            var status = JsonSerializer.Deserialize<RobotStatus>(json, statusOptions);
+                            if (status is not null)
+                            {
+                                SetTransportState(ConnectionState.Connected);
+                                return status;
+                            }
+                        }
+                    }
+                    catch (JsonException ex)
+                    {
+                        Debug.WriteLine($"[BLE TELEMETRY] Incomplete snapshot ({json.Length} bytes): {ex.Message}");
+                    }
+                }
+
+                if (attempt < 4)
+                    await Task.Delay(250, cancellationToken);
+            }
+
+            Debug.WriteLine("[BLE TELEMETRY] No complete sensor snapshot received yet.");
             SetTransportState(ConnectionState.Connected);
-            return status;
+            return null;
         }
         catch
         {
