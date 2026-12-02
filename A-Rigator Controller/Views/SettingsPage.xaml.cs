@@ -341,6 +341,7 @@ public partial class SettingsPage : ContentPage
         await RefreshInstalledFirmwareVersionAsync();
         await RefreshAudioVolumeAsync();
         await RefreshLedOutputAsync();
+        await RefreshHardwareConfigurationAsync();
     }
 
     private void OnAudioVolumeChanged(object? sender, ValueChangedEventArgs e)
@@ -439,7 +440,10 @@ public partial class SettingsPage : ContentPage
         }
     }
 
-    private async void OnLoadHardwareConfigClicked(object sender, EventArgs e)
+    private async void OnLoadHardwareConfigClicked(object sender, EventArgs e) =>
+        await RefreshHardwareConfigurationAsync();
+
+    private async Task RefreshHardwareConfigurationAsync()
     {
         HardwareConfigStatusLabel.Text = "Reading calibration from A-Rigator…";
         try
