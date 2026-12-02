@@ -472,7 +472,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool CanTerrainIrrigationControl => CanControl && IsAutonomous && IsTerrainModeActive;
 
-    public bool CanStartPartyMode => CanControl && _latestStatus?.EmergencyStopLatched != true && !IsAutonomous && !_isManualTerrainModeActive && !_pumpRequested && _activeMotorCommand is null && !_isNozzleSweepActive;
+    public bool CanStartPartyMode => CanControl && _latestStatus?.EmergencyStopLatched != true && _latestStatus?.PumpIsOn != true && !IsAutonomous && !_isManualTerrainModeActive && !_pumpRequested && _activeMotorCommand is null && !_isNozzleSweepActive;
 
     public bool IsPartySequenceRunning => _isPartySequenceRunning;
 
@@ -941,7 +941,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             if (!quiet)
                 Message = "A-Rigator connection restored.";
             await RefreshStatusAsync(cancellationToken);
-            if (!IsAutonomous)
+            if (IsAutonomous)
+                await ApplyExperienceSettingsToRobotAsync();
+            else
                 await TryApplySelectedIrrigationProfileAsync();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
