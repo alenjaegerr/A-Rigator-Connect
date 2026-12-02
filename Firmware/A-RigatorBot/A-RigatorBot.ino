@@ -145,11 +145,13 @@ int bleControlExpectedLength = -1;
 class RobotBleServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* server) override {
     bleClientConnected = true;
+    bleConnectedAudioPending = true;
     Serial.println(">> BLE client connected.");
   }
 
   void onDisconnect(BLEServer* server) override {
     bleClientConnected = false;
+    bleDisconnectedAudioPending = true;
     // ESP32 BLE stops advertising while a central is connected. Restart so
     // the app can reconnect after leaving range or closing the session.
     bleClientDisconnectedPending = true;
@@ -929,6 +931,24 @@ HardwareSerial audioSerial(2);
 DFRobotDFPlayerMini audioPlayer;
 bool audioAvailable = false;
 uint8_t audioVolume = 25;
+
+// Root-directory DFPlayer catalog. Effects 0001-0023 are reserved.
+enum RobotSoundEffect : uint8_t {
+  SFX_STARTUP=1, SFX_READY=2, SFX_SHUTDOWN=3, SFX_APP_CONNECTED=4,
+  SFX_APP_DISCONNECTED=5, SFX_IRRIGATION_START=6, SFX_WATER_SPRAY=7,
+  SFX_IRRIGATION_COMPLETE=8, SFX_IRRIGATION_PAUSED=9, SFX_IRRIGATION_RESUMED=10,
+  SFX_AUTONOMOUS_START=11, SFX_AUTONOMOUS_STOP=12, SFX_OBSTACLE_DETECTED=13,
+  SFX_OBSTACLE_CLEARED=14, SFX_NAVIGATION_COMPLETE=15, SFX_WATER_LOW=16,
+  SFX_BATTERY_LOW=17, SFX_SYSTEM_ERROR=18, SFX_EMERGENCY_STOP=19,
+  SFX_GATOR_GROWL=20, SFX_HAPPY_CHIRP=21, SFX_FUNNY_CONFIRMATION=22, SFX_VICTORY=23
+};
+static const uint16_t MUSIC_ROOT_FIRST_FILE=24;
+static const uint8_t MUSIC_TRACK_COUNT=10;
+volatile bool bleConnectedAudioPending=false;
+volatile bool bleDisconnectedAudioPending=false;
+bool waterLowAudioWarningActive=false;
+bool victoryAudioPending=false;
+unsigned long victoryAudioDueAt=0;
 bool ledOutputEnabled = false;
 bool ledManualOverride = false;
 enum LedEffectMode : uint8_t { LED_EFFECT_OFF, LED_EFFECT_SOLID, LED_EFFECT_PULSE, LED_EFFECT_FLASH };
@@ -1102,7 +1122,7 @@ void serviceBleControlCommands() {
     const int track = payload["track"] | -1;
     if (!setMusicTrack(track)) {
       bleCommandExecution = false;
-      publishBleControlAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and microSD files 0011-0020");
+      publishBleControlAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0024-0033");
       return;
     }
   } else if (command == "irrigation_profile") {
@@ -1323,6 +1343,8 @@ bool performFactoryReset() {
   driveMotor(CMD_BRAKE, 0.0);
   setLedOutput(false);
   if (audioAvailable) audioPlayer.stop();
+  playAudioTrack(SFX_SHUTDOWN);
+  delay(700);
 
   manualControlLeaseActive = false;
   manualTerrainModeActive = false;
@@ -1477,6 +1499,7 @@ void serviceMotorShieldRecovery() {
     manualControlLeaseActive = false;
     Serial.println(">> [I2C] Motor shield recovered. Robot remains stopped; issue a new movement command.");
   } else {
+    if (motorShieldRecoveryAttempts == 1) playAudioTrack(SFX_SYSTEM_ERROR);
     Serial.println(">> [I2C] Motor shield recovery failed. Will retry after cooldown.");
   }
 }
@@ -1563,7 +1586,7 @@ bool setAudioVolume(int requestedVolume) {
 
 void playAudioTrack(uint16_t trackNumber) {
   if (!audioAvailable || trackNumber == 0) return;
-  const bool isWarning = (trackNumber == 5 || trackNumber == 6 || trackNumber == 7);
+  const bool isWarning = (trackNumber == SFX_OBSTACLE_DETECTED || trackNumber == SFX_WATER_LOW || trackNumber == SFX_BATTERY_LOW || trackNumber == SFX_SYSTEM_ERROR || trackNumber == SFX_EMERGENCY_STOP);
   const unsigned long now = millis();
 
   // Warnings can interrupt ordinary announcements. Briefly suppress routine
@@ -1571,7 +1594,7 @@ void playAudioTrack(uint16_t trackNumber) {
   if (!isWarning && (int32_t)(warningAudioPriorityUntil - now) > 0) return;
   if (isWarning) warningAudioPriorityUntil = now + WARNING_AUDIO_PRIORITY_MS;
 
-  audioPlayer.play(trackNumber); // Root SD-card file: 0001.mp3, 0002.mp3, ...
+  audioPlayer.play(trackNumber); // All effect and music files are stored in the SD-card root.
 }
 
 void serviceObstacleAudioAlert(float distanceCm) {
@@ -1579,7 +1602,7 @@ void serviceObstacleAudioAlert(float distanceCm) {
   const unsigned long now = millis();
   if (detected && (!obstacleWasDetected ||
       now - lastObstacleAlertAt >= OBSTACLE_AUDIO_COOLDOWN_MS)) {
-    playAudioTrack(5); // Obstacle detected: /mp3/0005.mp3
+    playAudioTrack(SFX_OBSTACLE_DETECTED);
     lastObstacleAlertAt = now;
   }
   obstacleWasDetected = detected;
@@ -1592,7 +1615,7 @@ void serviceBatteryWarnings() {
   if (batteryVoltage <= BATTERY_CRITICAL_V) {
     if (!criticalBatteryWarningActive ||
         now - lastBatteryWarningAt >= BATTERY_WARNING_REPEAT_MS) {
-      playAudioTrack(6); // Low/critical battery warning: /mp3/0006.mp3
+      playAudioTrack(SFX_BATTERY_LOW);
       lastBatteryWarningAt = now;
     }
     criticalBatteryWarningActive = true;
@@ -1626,7 +1649,7 @@ void serviceBatteryWarnings() {
   if (batteryVoltage <= BATTERY_LOW_WARNING_V) {
     if (!lowBatteryWarningActive ||
         now - lastBatteryWarningAt >= BATTERY_WARNING_REPEAT_MS) {
-      playAudioTrack(6);
+      playAudioTrack(SFX_BATTERY_LOW);
       lastBatteryWarningAt = now;
     }
     lowBatteryWarningActive = true;
@@ -1664,7 +1687,7 @@ bool setLedEffect(const String& requestedEffect) {
 }
 
 bool setMusicTrack(int track) {
-  if (track < 0 || track > 10) return false;
+  if (track < 0 || track > MUSIC_TRACK_COUNT) return false;
   if (track > 0 && !audioAvailable) return false;
   selectedMusicTrack = (uint8_t)track;
   if (track == 0) {
@@ -1673,9 +1696,9 @@ bool setMusicTrack(int track) {
   }
   if (!audioAvailable) return false;
 
-  // The first ten root tracks are reserved for startup, status, warnings and
-  // personality sounds. User music occupies 0011.mp3 through 0020.mp3.
-  playAudioTrack((uint16_t)(10 + track));
+  // App music IDs remain 1-10; their root files are 0024-0033.
+  // Files 0001-0023 are reserved exclusively for robot sound effects.
+  playAudioTrack((uint16_t)(MUSIC_ROOT_FIRST_FILE + track - 1));
   return true;
 }
 
@@ -1685,6 +1708,26 @@ void requestIdleGatorLedPulse() {
   idleGatorLedPulseStartedAt = millis();
 }
 
+void serviceConnectionAudioEvents() {
+  if (bleConnectedAudioPending) { bleConnectedAudioPending=false; playAudioTrack(SFX_APP_CONNECTED); }
+  if (bleDisconnectedAudioPending) { bleDisconnectedAudioPending=false; playAudioTrack(SFX_APP_DISCONNECTED); }
+}
+
+void serviceWaterLevelAudioWarning() {
+  if (!waterSensorValid) return;
+  if (waterLevelPercent <= 20.0f && !waterLowAudioWarningActive) {
+    waterLowAudioWarningActive=true; playAudioTrack(SFX_WATER_LOW);
+  } else if (waterLevelPercent >= 25.0f && waterLowAudioWarningActive) {
+    waterLowAudioWarningActive=false; playAudioTrack(SFX_HAPPY_CHIRP);
+  }
+}
+
+void serviceVictoryAudio() {
+  if (victoryAudioPending && (int32_t)(millis()-victoryAudioDueAt)>=0) {
+    victoryAudioPending=false; playAudioTrack(SFX_VICTORY);
+  }
+}
+
 void serviceAudioAnnouncements() {
   const unsigned long now = millis();
 
@@ -1692,7 +1735,7 @@ void serviceAudioAnnouncements() {
   if (readyAnnouncementPending && now - startupAnnouncementAt >= 6000UL &&
       (int32_t)(warningAudioPriorityUntil - now) <= 0) {
     readyAnnouncementPending = false;
-    playAudioTrack(2); // Robot ready: /mp3/0002.mp3
+    playAudioTrack(SFX_READY);
     Serial.println(">> [AUDIO] Ready announcement triggered.");
   }
 
@@ -1708,17 +1751,17 @@ void serviceAudioAnnouncements() {
 
   if (moving && !wasRobotMoving &&
       now - lastPersonalitySoundAt >= MOVEMENT_SOUND_COOLDOWN_MS) {
-    playAudioTrack(9); // Gator movement quip: /mp3/0009.mp3
+    playAudioTrack(SFX_GATOR_GROWL);
     lastPersonalitySoundAt = now;
   }
   wasRobotMoving = moving;
 
   if (irrigatingAutonomously && !wasAutonomousIrrigating) {
-    playAudioTrack(10); // Gator irrigation quip: /mp3/0010.mp3
+    playAudioTrack(SFX_GATOR_GROWL);
     lastPersonalitySoundAt = now;
   } else if (irrigatingAutonomously &&
              now - lastPersonalitySoundAt >= IRRIGATION_CHATTER_INTERVAL_MS) {
-    playAudioTrack(10); // Occasional irrigation chatter, never every loop.
+    playAudioTrack(SFX_GATOR_GROWL);
     lastPersonalitySoundAt = now;
   }
   wasAutonomousIrrigating = irrigatingAutonomously;
@@ -1743,8 +1786,7 @@ void serviceAudioAnnouncements() {
 
     if (idleSoundIntervalMs > 0 &&
         now - idleSoundStartedAt >= idleSoundIntervalMs) {
-      const uint8_t idleTrack = (uint8_t)random(8L, 11L); // Random baby-gator sound: 0008, 0009 or 0010.mp3
-      playAudioTrack(idleTrack);
+      playAudioTrack(SFX_GATOR_GROWL);
       requestIdleGatorLedPulse(); // One brief flash synchronized with the baby-gator squeak.
       lastPersonalitySoundAt = now;
       idleSoundStartedAt = now;
@@ -1828,8 +1870,10 @@ void readBatteryVoltage() {
 
 void setPump(bool enable) {
   if (enable && emergencyStopLatched) enable = false;
+  const bool startingSpray = enable && !pumpState;
   pumpState = enable;
   digitalWrite(PUMP_RELAY_PIN, enable ? RELAY_ON : RELAY_OFF);
+  if (startingSpray) playAudioTrack(SFX_WATER_SPRAY);
 }
 
 void triggerEmergencyStop(const char* source) {
@@ -1853,7 +1897,7 @@ void triggerEmergencyStop(const char* source) {
   setLedOutput(false);
   if (audioAvailable) audioPlayer.stop();
   selectedMusicTrack = 0;
-  playAudioTrack(7);
+  playAudioTrack(SFX_EMERGENCY_STOP);
   Serial.printf(">> [EMERGENCY STOP] Latched by %s. Explicit reset required.\n", source);
 }
 
@@ -2062,6 +2106,7 @@ void handleAutonomousStart() {
   writeServo(NOZZLE_SERVO_PIN, NOZZLE_CENTER);
   currentMode = MODE_AUTONOMOUS;
   activeAutonomousMode = AUTO_GENERIC;
+  playAudioTrack(SFX_AUTONOMOUS_START);
   sendControlResponse("autonomous_start");
   Serial.println(">> [MODE] AUTONOMOUS ENGAGED over Wi-Fi API");
 }
@@ -2079,6 +2124,7 @@ void handleAutonomousStop() {
   setPump(false);
   writeServo(STEER_SERVO_PIN, STEER_CENTER);
   writeServo(NOZZLE_SERVO_PIN, NOZZLE_CENTER);
+  playAudioTrack(SFX_AUTONOMOUS_STOP);
   sendControlResponse("autonomous_stop");
   Serial.println(">> [MODE] AUTONOMOUS STOPPED over Wi-Fi API");
 }
@@ -2100,6 +2146,7 @@ void handlePathwayStop() {
     return;
   }
   handleAutonomousStop();
+  playAudioTrack(SFX_NAVIGATION_COMPLETE);
   Serial.println(">> [PATHWAY] Line-following mode stopped.");
 }
 
@@ -2665,7 +2712,9 @@ void beginIrrigationPhase() {
     irrigationSequencesCompleted++;
     if (irrigationSequencesCompleted >= irrigationRepeatCount) {
       irrigationSequenceActive = false;
-      playAudioTrack(4); // Irrigation completed: /mp3/0004.mp3
+      playAudioTrack(SFX_IRRIGATION_COMPLETE);
+       victoryAudioPending = true;
+       victoryAudioDueAt = millis() + 1800UL;
       writeServo(NOZZLE_SERVO_PIN, NOZZLE_CENTER);
       if (irrigationSequenceManual) {
         driveMotor(CMD_BRAKE, 0.0);
@@ -2712,7 +2761,7 @@ void startIrrigationSequence(bool manual) {
     return;
   }
   irrigationSequenceManual = manual;
-  playAudioTrack(3); // Irrigation started: /mp3/0003.mp3
+  playAudioTrack(SFX_IRRIGATION_START);
   Serial.println(manual ? "\n>> [MANUAL] Running selected irrigation sweep..." : "\n>> [AUTO] Irrigation zone reached. Running selected profile...");
   driveMotor(CMD_BRAKE, 0.0);
   setPump(false);
@@ -3333,7 +3382,7 @@ void setup() {
   // period; never turn the shared LED load fully on during startup.
   setLedOutput(false);
   printMenu();
-  playAudioTrack(1); // Startup cue; audio is optional if DFPlayer was not detected.
+  playAudioTrack(SFX_STARTUP);
   startupAnnouncementAt = millis();
   readyAnnouncementPending = audioAvailable;
 
@@ -3366,6 +3415,9 @@ void loop() {
   }
   updateWaterLevelSensor();
   serviceAudioAnnouncements();
+  serviceConnectionAudioEvents();
+  serviceWaterLevelAudioWarning();
+  serviceVictoryAudio();
   serviceLedIndications();
   const time_t currentEpoch = time(nullptr);
   const bool mqttTlsClockReady = currentEpoch >= NTP_VALID_EPOCH;
@@ -3496,6 +3548,8 @@ void loop() {
   stationWasConnected = stationConnected;
 
   const bool mqttConnectedNow = operatingMode == ROBOT_MODE_REMOTE && mqttManager.connected();
+  if (mqttConnectedNow && !mqttWasConnected) playAudioTrack(SFX_APP_CONNECTED);
+  else if (!mqttConnectedNow && mqttWasConnected) playAudioTrack(SFX_APP_DISCONNECTED);
   mqttWasConnected = mqttConnectedNow;
 
   serviceControlLinkSafety();
