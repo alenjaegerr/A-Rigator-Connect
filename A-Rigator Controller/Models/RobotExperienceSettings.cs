@@ -4,7 +4,7 @@ public sealed class RobotExperienceSettings
 {
     public int MusicTrack { get; set; }
     public string LedEffect { get; set; } = "Off";
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.MinValue;
 
     public RobotExperienceSettings Copy() => new()
     {
