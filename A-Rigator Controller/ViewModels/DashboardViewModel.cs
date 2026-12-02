@@ -19,6 +19,15 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private readonly IrrigationProfileService _irrigationProfileService;
     private readonly IRobotExperienceSettingsService _experienceSettingsService;
     private readonly IAccountService _accountService;
+    private readonly IRobotAlertNotificationService _alertNotificationService;
+    private bool _batteryCriticalAlertActive;
+    private bool _obstacleAlertActive;
+    private bool _waterLowAlertActive;
+    private const float BatteryCriticalAlertVoltage = 4.90f;
+    private const float BatteryCriticalAlertRecoveryVoltage = 5.10f;
+    private const float WaterTankCapacityLiters = 7.5f;
+    private const float WaterLowAlertPercent = 20.0f;
+    private const float WaterLowAlertRecoveryPercent = 25.0f;
     private bool _loadingExperienceSettings;
     private int _selectedMusicTrackIndex;
     private string _selectedLedEffect = "Off";
@@ -53,7 +62,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         IWifiSettingsService wifiSettingsService,
         IrrigationProfileService irrigationProfileService,
         IRobotExperienceSettingsService experienceSettingsService,
-        IAccountService accountService)
+        IAccountService accountService,
+        IRobotAlertNotificationService alertNotificationService)
     {
         _communicationService = communicationService;
         _userProfileService = userProfileService;
@@ -61,6 +71,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         _irrigationProfileService = irrigationProfileService;
         _experienceSettingsService = experienceSettingsService;
         _accountService = accountService;
+        _alertNotificationService = alertNotificationService;
         var savedExperienceSettings = _experienceSettingsService.LoadLocal();
         _selectedMusicTrackIndex = Math.Clamp(savedExperienceSettings.MusicTrack, 0, 10);
         _selectedLedEffect = RobotExperienceSettings.NormalizeLedEffect(savedExperienceSettings.LedEffect);
@@ -104,6 +115,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         ChangeWifiNetworkCommand = new Command(() => RemoteWifiSetupRequested?.Invoke(this, EventArgs.Empty));
         RetryModeSwitchCommand = new Command(async () => await SelectConnectionModeAsync(_pendingConnectionMode ?? DisplayedConnectionMode));
         GoBackConnectionModeCommand = new Command(async () => await RestorePreviousConnectionModeAsync());
+        ClearRobotAlertsCommand = new Command(ClearRobotAlerts);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -113,6 +125,14 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public event EventHandler? ReconnectRequested;
 
     public ObservableCollection<IrrigationProfile> IrrigationProfiles => _irrigationProfileService.Profiles;
+
+    public ObservableCollection<RobotAlert> RobotAlerts { get; } = new();
+
+    public bool HasRobotAlerts => RobotAlerts.Count > 0;
+
+    public bool HasNoRobotAlerts => RobotAlerts.Count == 0;
+
+    public ICommand ClearRobotAlertsCommand { get; }
 
     public IrrigationProfile? SelectedIrrigationProfile
     {
@@ -223,6 +243,12 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         _latestStatus.WaterLevelPercent is float percentage
             ? Math.Clamp(percentage / 100.0, 0.0, 1.0)
             : 0.0;
+
+    public string WaterRemainingLitersStatus =>
+        _latestStatus?.WaterSensorValid == true &&
+        _latestStatus.WaterLevelPercent is float percentage
+            ? $"{(Math.Clamp(percentage, 0.0f, 100.0f) / 100.0f * WaterTankCapacityLiters):0.0} L estimated"
+            : "UNAVAILABLE";
 
     public string WaterDistanceStatus => _latestStatus?.WaterSensorValid != true
         ? "Waiting for a valid water-level reading"
@@ -1175,6 +1201,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(BatteryEstimateNote));
         OnPropertyChanged(nameof(WaterStatus));
         OnPropertyChanged(nameof(WaterProgress));
+        OnPropertyChanged(nameof(WaterRemainingLitersStatus));
         OnPropertyChanged(nameof(WaterDistanceStatus));
         OnPropertyChanged(nameof(WaterSensorStatus));
         OnPropertyChanged(nameof(ConnectionDetails));
@@ -1248,6 +1275,96 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         NotifyControlStateChanged();
     }
 
+    private void ProcessRobotAlerts(RobotStatus? status)
+    {
+        if (status is null)
+            return;
+
+        if (status.BatteryVoltageValid && status.BatteryVoltage is float voltage)
+        {
+            if (voltage <= BatteryCriticalAlertVoltage)
+            {
+                if (!_batteryCriticalAlertActive)
+                {
+                    PublishRobotAlert(new RobotAlert
+                    {
+                        Category = "battery-critical",
+                        Title = "A-Rigator battery critically low",
+                        Message = $"Battery is at {voltage:0.00} V. Stop operation and recharge the robot."
+                    });
+                }
+                _batteryCriticalAlertActive = true;
+            }
+            else if (voltage >= BatteryCriticalAlertRecoveryVoltage)
+            {
+                _batteryCriticalAlertActive = false;
+            }
+        }
+
+        if (status.ObstacleDetected is bool obstacleDetected)
+        {
+            if (obstacleDetected && !_obstacleAlertActive)
+            {
+                var distanceText = status.ObstacleDistanceCm is float distance
+                    ? $" Detected at approximately {distance:0.0} cm."
+                    : string.Empty;
+                PublishRobotAlert(new RobotAlert
+                {
+                    Category = "obstacle",
+                    Title = "Obstacle detected",
+                    Message = $"A-Rigator detected an obstacle ahead.{distanceText}"
+                });
+            }
+            _obstacleAlertActive = obstacleDetected;
+        }
+
+        if (status.WaterSensorValid == true &&
+            status.WaterLevelPercent is float waterPercent)
+        {
+            waterPercent = Math.Clamp(waterPercent, 0.0f, 100.0f);
+            if (waterPercent <= WaterLowAlertPercent)
+            {
+                if (!_waterLowAlertActive)
+                {
+                    var remainingLiters = waterPercent / 100.0f * WaterTankCapacityLiters;
+                    PublishRobotAlert(new RobotAlert
+                    {
+                        Category = "water-low",
+                        Title = "A-Rigator water tank is running low",
+                        Message = $"Approximately {remainingLiters:0.0} L remaining ({waterPercent:0}%). Refill the tank soon."
+                    });
+                }
+                _waterLowAlertActive = true;
+            }
+            else if (waterPercent >= WaterLowAlertRecoveryPercent)
+            {
+                _waterLowAlertActive = false;
+            }
+        }
+    }
+
+    private void PublishRobotAlert(RobotAlert alert)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            RobotAlerts.Insert(0, alert);
+            while (RobotAlerts.Count > 30)
+                RobotAlerts.RemoveAt(RobotAlerts.Count - 1);
+
+            OnPropertyChanged(nameof(HasRobotAlerts));
+            OnPropertyChanged(nameof(HasNoRobotAlerts));
+        });
+
+        _alertNotificationService.Notify(alert);
+    }
+
+    private void ClearRobotAlerts()
+    {
+        RobotAlerts.Clear();
+        OnPropertyChanged(nameof(HasRobotAlerts));
+        OnPropertyChanged(nameof(HasNoRobotAlerts));
+    }
+
     private void UpdateSmoothedBatteryPercentage()
     {
         var rawPercentage = RawBatteryPercentage;
@@ -1276,6 +1393,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             try
             {
                 _latestStatus = await _communicationService.GetStatusAsync(cancellationToken);
+                ProcessRobotAlerts(_latestStatus);
                 UpdateSmoothedBatteryPercentage();
                 OnPropertyChanged(nameof(RobotStatus));
                 OnPropertyChanged(nameof(MascotImage));
@@ -1292,6 +1410,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(ObstacleDistanceStatus));
                 OnPropertyChanged(nameof(WaterStatus));
                 OnPropertyChanged(nameof(WaterProgress));
+                OnPropertyChanged(nameof(WaterRemainingLitersStatus));
                 OnPropertyChanged(nameof(WaterDistanceStatus));
                 OnPropertyChanged(nameof(WaterSensorStatus));
                 OnPropertyChanged(nameof(ObstacleStatus));
