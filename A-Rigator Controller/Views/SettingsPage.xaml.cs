@@ -10,6 +10,8 @@ public partial class SettingsPage : ContentPage
     private readonly IRobotCommunicationService _robotCommunicationService;
     private readonly IRobotProvisioningService _robotProvisioningService;
     private string _firmwareCommitUrl = string.Empty;
+    private CancellationTokenSource? _voltageMonitorCancellation;
+    private readonly System.Text.StringBuilder _voltageCliLog = new();
 
     public SettingsPage(DashboardViewModel viewModel, FirmwareSourceUpdateService firmwareSourceUpdateService, IRobotCommunicationService robotCommunicationService, IRobotProvisioningService robotProvisioningService)
     {
@@ -19,9 +21,129 @@ public partial class SettingsPage : ContentPage
         _robotCommunicationService = robotCommunicationService;
         _robotProvisioningService = robotProvisioningService;
         Appearing += OnSettingsPageAppearing;
+        Disappearing += OnSettingsPageDisappearing;
         Shell.SetTabBarIsVisible(this, false);
         DarkModeSwitch.IsToggled = Application.Current?.UserAppTheme == AppTheme.Dark;
     }
+
+
+    private void OnToggleDiagnosisClicked(object sender, EventArgs e)
+    {
+        DiagnosisContent.IsVisible = !DiagnosisContent.IsVisible;
+        ToggleDiagnosisButton.Text = DiagnosisContent.IsVisible ? "CLOSE" : "OPEN";
+    }
+
+    private void OnSettingsPageDisappearing(object? sender, EventArgs e) => StopVoltageMonitor();
+
+    private async void OnStartVoltageMonitorClicked(object sender, EventArgs e)
+    {
+        if (_voltageMonitorCancellation is not null) return;
+        _voltageMonitorCancellation = new CancellationTokenSource();
+        StartVoltageMonitorButton.IsEnabled = false;
+        StopVoltageMonitorButton.IsEnabled = true;
+        VoltageCliStatusLabel.Text = "Reading live robot telemetry…";
+        AppendVoltageCliLine("Voltage monitor started.");
+        try
+        {
+            await RunVoltageMonitorAsync(_voltageMonitorCancellation.Token);
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _voltageMonitorCancellation?.Dispose();
+            _voltageMonitorCancellation = null;
+            StartVoltageMonitorButton.IsEnabled = true;
+            StopVoltageMonitorButton.IsEnabled = false;
+            VoltageCliStatusLabel.Text = "Voltage monitor stopped.";
+        }
+    }
+
+    private async Task RunVoltageMonitorAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var status = await _robotCommunicationService.GetStatusAsync(cancellationToken);
+                if (status is null)
+                {
+                    AppendVoltageCliLine("NO DATA | Robot is disconnected or telemetry is unavailable.");
+                    VoltageCliStatusLabel.Text = "No robot telemetry received.";
+                }
+                else if (!status.BatteryVoltageValid || status.BatteryVoltage is not float voltage ||
+                         !float.IsFinite(voltage) || voltage <= 0)
+                {
+                    AppendVoltageCliLine("INVALID | ESP32 battery-voltage reading is unavailable.");
+                    VoltageCliStatusLabel.Text = "Robot connected; voltage sensor reading is invalid.";
+                }
+                else
+                {
+                    AppendVoltageCliLine($"[{DateTimeOffset.Now:HH:mm:ss}] BATTERY {voltage:F3} V | ADC GPIO 35 | PUMP {(status.PumpIsOn ? "ON" : "OFF")}");
+                    VoltageCliStatusLabel.Text = $"Latest reported voltage: {voltage:F3} V";
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+            catch (Exception ex)
+            {
+                AppendVoltageCliLine($"ERROR | {ex.Message}");
+                VoltageCliStatusLabel.Text = "Unable to read robot voltage.";
+            }
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+    }
+
+    private async void OnReadVoltageOnceClicked(object sender, EventArgs e)
+    {
+        ReadVoltageOnceButton.IsEnabled = false;
+        try
+        {
+            var status = await _robotCommunicationService.GetStatusAsync();
+            if (status is null || !status.BatteryVoltageValid || status.BatteryVoltage is not float voltage ||
+                !float.IsFinite(voltage) || voltage <= 0)
+            {
+                AppendVoltageCliLine("READ ONCE | No valid battery-voltage telemetry available.");
+                VoltageCliStatusLabel.Text = "No valid voltage reading. Check robot connection.";
+            }
+            else
+            {
+                AppendVoltageCliLine($"[{DateTimeOffset.Now:HH:mm:ss}] READ ONCE | BATTERY {voltage:F3} V");
+                VoltageCliStatusLabel.Text = $"Latest reported voltage: {voltage:F3} V";
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendVoltageCliLine($"READ ERROR | {ex.Message}");
+            VoltageCliStatusLabel.Text = "Voltage read failed.";
+        }
+        finally { ReadVoltageOnceButton.IsEnabled = true; }
+    }
+
+    private async void OnCopyVoltageCliClicked(object sender, EventArgs e)
+    {
+        var text = _voltageCliLog.ToString();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            await DisplayAlert("Nothing to copy", "Start the voltage monitor or read the voltage once first.", "OK");
+            return;
+        }
+        await Clipboard.Default.SetTextAsync(text);
+        VoltageCliStatusLabel.Text = "Voltage diagnostic log copied to clipboard.";
+    }
+
+    private void AppendVoltageCliLine(string line)
+    {
+        _voltageCliLog.AppendLine(line);
+        const int maxCharacters = 12000;
+        if (_voltageCliLog.Length > maxCharacters)
+            _voltageCliLog.Remove(0, _voltageCliLog.Length - maxCharacters);
+        MainThread.BeginInvokeOnMainThread(() =>
+            VoltageCliOutputLabel.Text = "A-Rigator Voltage CLI
+" + _voltageCliLog.ToString());
+    }
+
+    private void OnStopVoltageMonitorClicked(object sender, EventArgs e) => StopVoltageMonitor();
+
+    private void StopVoltageMonitor() => _voltageMonitorCancellation?.Cancel();
 
     private async void OnBackToProfileClicked(object sender, EventArgs e)
     {
