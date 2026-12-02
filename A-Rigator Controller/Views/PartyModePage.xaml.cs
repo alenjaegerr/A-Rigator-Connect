@@ -1,8 +1,10 @@
+using A_Rigator_Controller.ViewModels;
+
 namespace A_Rigator_Controller.Views;
 
 public partial class PartyModePage : ContentPage
 {
-    public PartyModePage(ViewModels.DashboardViewModel viewModel)
+    public PartyModePage(DashboardViewModel viewModel)
     {
         InitializeComponent();
         BindingContext = viewModel;
