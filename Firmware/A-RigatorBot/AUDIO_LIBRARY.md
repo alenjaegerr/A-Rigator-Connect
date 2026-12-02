@@ -54,7 +54,8 @@ App ID 0 means No Music / stop playback and is intentionally silent; it does not
 - Keep all 33 files in the microSD card root directory, not inside a folder.
 - Keep four-digit zero-padded filenames (0001.mp3, 0024.mp3, etc.).
 - Copy the files in ascending filename order where practical.
-- Verify that DFPlayer root playback index 1 plays 0001.mp3 (startup), index 8-10 remain reserved and are not automatically played, index 23 plays 0023.mp3 (victory jingle), and index 24 plays 0024.mp3 (24K Magic).
+- On power-up, the firmware stops any DFPlayer auto-resume playback after initialization, then explicitly plays root file 0001.mp3 as the startup cue.
+- Verify that DFPlayer root playback index 1 plays 0001.mp3, index 8-10 remain reserved and are not automatically played, index 23 plays 0023.mp3 (victory jingle), and index 24 plays 0024.mp3 (24K Magic).
 - Idle/personality audio and the delayed ready cue are disabled. The audio playback path no longer applies idle/music ownership gates or announcement-priority suppression.
 - The app treats a track as confirmed only after the robot acknowledges the matching app track ID and root file number. Track 0 confirms a silent stop.
 - The shared autonomous audio control sets the robot's 0-30 volume over BLE or MQTT.
