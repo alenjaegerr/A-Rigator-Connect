@@ -33,6 +33,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private bool _isNozzleSweepActive;
     private RobotConnectionMode? _pendingConnectionMode;
     private bool _isModeTransitioning;
+    private bool _isModeSwitchFailed;
+    private RobotConnectionMode _previousConnectionMode = RobotConnectionMode.BLE;
 
     public DashboardViewModel(
         IRobotCommunicationService communicationService,
@@ -79,6 +81,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         SelectBleModeCommand = new Command(() => LocalModeSelectionRequested?.Invoke(this, EventArgs.Empty));
         SelectRemoteModeCommand = new Command(() => RemoteModeSelectionRequested?.Invoke(this, EventArgs.Empty));
         ChangeWifiNetworkCommand = new Command(() => RemoteWifiSetupRequested?.Invoke(this, EventArgs.Empty));
+        RetryModeSwitchCommand = new Command(async () => await SelectConnectionModeAsync(_pendingConnectionMode ?? DisplayedConnectionMode));
+        GoBackConnectionModeCommand = new Command(async () => await RestorePreviousConnectionModeAsync());
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -135,7 +139,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         }
     }
 
-    public string ConnectionStatus => _communicationService.ConnectionState switch
+    public string ConnectionStatus => IsModeSwitchFailed
+        ? "Not confirmed"
+        : _communicationService.ConnectionState switch
     {
         ConnectionState.Connected => "Connected",
         ConnectionState.Connecting => "Connecting",
@@ -255,6 +261,16 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         private set => SetField(ref _isModeTransitioning, value);
     }
 
+    public bool IsModeSwitchFailed
+    {
+        get => _isModeSwitchFailed;
+        private set => SetField(ref _isModeSwitchFailed, value);
+    }
+
+    public string ModeSwitchFailureMessage => _pendingConnectionMode == RobotConnectionMode.BLE
+        ? "It seems A-Rigator didn't receive the Local Mode request. Check that the robot is nearby and try again."
+        : "It seems A-Rigator didn't receive the Remote Mode request. Check its Wi-Fi connection and try again.";
+
     public bool IsConnectionOverlayVisible => IsModeTransitioning || IsConnecting;
 
     public string ConnectionOverlayTitle => IsModeTransitioning
@@ -301,7 +317,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public string RemoteModeButtonText => IsRemoteModeSelected ? "Remote · Selected" : "Remote";
 
-    public string ConnectionDetails => !IsConnected
+    public string ConnectionDetails => IsModeSwitchFailed
+        ? "Mode change not confirmed. Choose Try Again or Go Back."
+        : !IsConnected
         ? "Waiting to connect to A-Rigator."
         : _latestStatus is null
             ? "A-Rigator is connected. Waiting for its latest update."
@@ -376,7 +394,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         private set => SetField(ref _message, value);
     }
 
-    public bool IsConnected => _communicationService.ConnectionState == ConnectionState.Connected;
+    public bool IsConnected => !IsModeSwitchFailed && _communicationService.ConnectionState == ConnectionState.Connected;
 
     public bool IsConnecting => IsModeTransitioning || _communicationService.ConnectionState is ConnectionState.Connecting or ConnectionState.Reconnecting;
 
@@ -477,6 +495,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public ICommand SelectRemoteModeCommand { get; }
 
     public ICommand ChangeWifiNetworkCommand { get; }
+
+    public ICommand RetryModeSwitchCommand { get; }
+
+    public ICommand GoBackConnectionModeCommand { get; }
 
     public void StartMonitoring()
     {
@@ -865,8 +887,12 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (PreferredConnectionMode == mode && reportedMode == mode && IsConnected)
             return;
 
+        _previousConnectionMode = DisplayedConnectionMode;
         _pendingConnectionMode = mode;
+        IsModeSwitchFailed = false;
+        _latestStatus = null;
         IsModeTransitioning = true;
+        NotifyRobotTelemetryChanged();
         Message = mode == RobotConnectionMode.BLE
             ? "Switching to Local Mode. Waiting for A-Rigator to bring Bluetooth online..."
             : "Switching to Remote Mode. Waiting for A-Rigator to connect to Remote IoT...";
@@ -925,9 +951,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             // back to the old transport. Remove the blocking overlay and allow
             // the user to retry or choose the other mode.
             IsModeTransitioning = false;
-            Message = mode == RobotConnectionMode.BLE
-                ? "Local Mode was requested, but Bluetooth has not confirmed the switch yet. You can retry Local or choose Remote."
-                : "Remote Mode was requested, but MQTT has not confirmed the switch yet. Check the robot's Wi-Fi and retry.";
+            IsModeSwitchFailed = true;
+            Message = ModeSwitchFailureMessage;
             if (lastError is not null)
                 System.Diagnostics.Debug.WriteLine($"A-Rigator mode confirmation timed out: {lastError.Message}");
             NotifyConnectionStateChanged();
@@ -935,9 +960,78 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             IsModeTransitioning = false;
-            Message = $"Could not send the mode change: {ex.Message}";
+            IsModeSwitchFailed = true;
+            Message = ModeSwitchFailureMessage;
+            System.Diagnostics.Debug.WriteLine($"A-Rigator mode request failed: {ex.Message}");
             NotifyConnectionStateChanged();
         }
+    }
+
+    private async Task RestorePreviousConnectionModeAsync()
+    {
+        var restoreMode = _previousConnectionMode;
+        _pendingConnectionMode = null;
+        IsModeSwitchFailed = false;
+        IsModeTransitioning = true;
+        _latestStatus = null;
+        _communicationService.PreferredConnectionMode = restoreMode;
+        NotifyRobotTelemetryChanged();
+        NotifyConnectionStateChanged();
+
+        try
+        {
+            await _communicationService.ConnectAsync(CancellationToken.None);
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(12);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                var status = await _communicationService.GetStatusAsync(CancellationToken.None);
+                if (status?.ConnectionMode == restoreMode)
+                {
+                    _latestStatus = status;
+                    IsModeTransitioning = false;
+                    IsModeSwitchFailed = false;
+                    Message = restoreMode == RobotConnectionMode.BLE
+                        ? "Returned to Local Mode."
+                        : "Returned to Remote Mode.";
+                    NotifyRobotTelemetryChanged();
+                    NotifyConnectionStateChanged();
+                    return;
+                }
+                await Task.Delay(800);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Could not restore previous connection mode: {ex.Message}");
+        }
+
+        IsModeTransitioning = false;
+        IsModeSwitchFailed = true;
+        _pendingConnectionMode = restoreMode;
+        Message = "The previous mode could not reconnect. Try again when A-Rigator is available.";
+        NotifyConnectionStateChanged();
+    }
+
+    private void NotifyRobotTelemetryChanged()
+    {
+        OnPropertyChanged(nameof(RobotStatus));
+        OnPropertyChanged(nameof(ModeStatus));
+        OnPropertyChanged(nameof(MascotImage));
+        OnPropertyChanged(nameof(PumpStatus));
+        OnPropertyChanged(nameof(HasBatteryReading));
+        OnPropertyChanged(nameof(BatteryVoltageStatus));
+        OnPropertyChanged(nameof(BatteryPercentage));
+        OnPropertyChanged(nameof(BatteryProgress));
+        OnPropertyChanged(nameof(BatteryStatus));
+        OnPropertyChanged(nameof(BatteryIndicatorIcon));
+        OnPropertyChanged(nameof(BatteryHealthLabel));
+        OnPropertyChanged(nameof(BatteryEstimateNote));
+        OnPropertyChanged(nameof(WaterStatus));
+        OnPropertyChanged(nameof(WaterProgress));
+        OnPropertyChanged(nameof(WaterDistanceStatus));
+        OnPropertyChanged(nameof(WaterSensorStatus));
+        OnPropertyChanged(nameof(ConnectionDetails));
+        NotifyControlStateChanged();
     }
 
     private void OnSelectedIrrigationProfileChanged(object? sender, EventArgs e)
@@ -973,6 +1067,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(ConnectionStatus));
         OnPropertyChanged(nameof(IsModeTransitioning));
+        OnPropertyChanged(nameof(IsModeSwitchFailed));
+        OnPropertyChanged(nameof(ModeSwitchFailureMessage));
         OnPropertyChanged(nameof(IsConnectionOverlayVisible));
         OnPropertyChanged(nameof(ConnectionOverlayTitle));
         OnPropertyChanged(nameof(ConnectionOverlayMessage));
@@ -999,6 +1095,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsControlWarningVisible));
         OnPropertyChanged(nameof(ControlAccessMessage));
         (RetryConnectionCommand as Command)?.ChangeCanExecute();
+        (RetryModeSwitchCommand as Command)?.ChangeCanExecute();
+        (GoBackConnectionModeCommand as Command)?.ChangeCanExecute();
         NotifyControlStateChanged();
     }
 
