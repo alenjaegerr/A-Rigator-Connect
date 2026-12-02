@@ -648,7 +648,9 @@ bool stopBleDiscovery() {
       delete bleControlCommandCharacteristic;
       delete bleControlAckCharacteristic;
       delete bleControlTelemetryCharacteristic;
-      delete service;
+      // BLEService has a private destructor in Arduino-ESP32 3.3.12.
+      // removeService() unregisters/deletes its native GATT service; the
+      // BLE library owns the C++ BLEService object's lifetime.
       bleControlService = nullptr;
       bleControlCommandCharacteristic = nullptr;
       bleControlAckCharacteristic = nullptr;
@@ -663,7 +665,9 @@ bool stopBleDiscovery() {
       delete bleWifiCredentialCharacteristic;
       delete bleWifiStatusCharacteristic;
       delete bleWifiConfigCharacteristic;
-      delete service;
+      // BLEService has a private destructor in Arduino-ESP32 3.3.12.
+      // removeService() unregisters/deletes its native GATT service; the
+      // BLE library owns the C++ BLEService object's lifetime.
       bleProvisioningService = nullptr;
       bleDiscoveryCharacteristic = nullptr;
       bleHardwareIdCharacteristic = nullptr;
