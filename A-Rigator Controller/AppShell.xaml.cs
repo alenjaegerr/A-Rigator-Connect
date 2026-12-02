@@ -18,7 +18,6 @@ public partial class AppShell : Shell
         PairingPage pairingPage,
         TelemetryPage telemetryPage,
         AccountPage accountPage,
-        RemoteWifiSetupPage remoteWifiSetupPage,
         IrrigationProfileSyncCoordinator profileSyncCoordinator,
         IRobotCommunicationService robotCommunicationService)
     {
@@ -31,7 +30,7 @@ public partial class AppShell : Shell
         // One shared dashboard view model owns the robot connection, telemetry
         // refresh and manual-control heartbeat across all operating destinations.
         _dashboardViewModel = (DashboardViewModel)dashboardPage.BindingContext;
-        _dashboardViewModel.RemoteWifiSetupRequested += async (_, _) => await BeginRemoteRobotSetupAsync();
+        _dashboardViewModel.RemoteWifiSetupRequested += async (_, _) => await BeginWifiReplacementFlowAsync();
         _dashboardViewModel.RemoteModeSelectionRequested += async (_, _) =>
             await _dashboardViewModel.SelectConnectionModeAsync(RobotConnectionMode.IoT);
         _dashboardViewModel.LocalModeSelectionRequested += async (_, _) =>
@@ -106,16 +105,7 @@ public partial class AppShell : Shell
             Content = pairingPage
         });
 
-        var remoteConnectionTab = new Tab { Title = "Remote connection", Route = "remote-connection" };
-        remoteConnectionTab.Items.Add(new ShellContent
-        {
-            Title = "Remote connection",
-            Route = "remote-connection-content",
-            Content = remoteWifiSetupPage
-        });
-
         setupTabBar.Items.Add(pairingTab);
-        setupTabBar.Items.Add(remoteConnectionTab);
 
         Items.Add(mainTabBar);
         Items.Add(setupTabBar);
@@ -129,9 +119,8 @@ public partial class AppShell : Shell
         {
             await ShowDashboardAsync();
         };
-        pairingPage.RemoteWifiSetupRequested += async (_, _) => await ShowRemoteAccessInfoAsync();
+        pairingPage.RemoteWifiSetupRequested += async (_, _) => await BeginWifiReplacementFlowAsync();
         pairingPage.NotNowRequested += async (_, _) => await ShowDashboardAsync();
-        remoteWifiSetupPage.RemoteSetupRequested += async (_, _) => await BeginRemoteRobotSetupAsync();
 
         // Fresh installs go straight to robot discovery. No name-entry or sign-in gate.
         // Returning installs resume the dashboard using the device's local setup marker.
@@ -146,8 +135,6 @@ public partial class AppShell : Shell
         _dashboardViewModel.StartMonitoring();
         return GoToAsync("//main/home");
     }
-
-    public Task ShowRemoteAccessInfoAsync() => GoToAsync("//setup/remote-connection");
 
     public async Task ResumeFirstTimeSetupAfterFactoryResetAsync()
     {
