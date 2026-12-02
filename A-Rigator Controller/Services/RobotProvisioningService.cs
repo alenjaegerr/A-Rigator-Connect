@@ -302,6 +302,16 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
         await SendBleEnvelopeAsync(RobotBleProtocol.SerializeLedOutput(enabled), cancellationToken);
     }
 
+    public async Task SetMusicTrackAsync(int track, CancellationToken cancellationToken = default)
+    {
+        await SendBleEnvelopeAsync(RobotBleProtocol.SerializeMusicTrack(track), cancellationToken);
+    }
+
+    public async Task SetLedEffectAsync(string effect, CancellationToken cancellationToken = default)
+    {
+        await SendBleEnvelopeAsync(RobotBleProtocol.SerializeLedEffect(effect), cancellationToken);
+    }
+
     public async Task ApplyHardwareConfigurationAsync(RobotHardwareConfiguration configuration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(configuration);
