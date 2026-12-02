@@ -217,7 +217,7 @@
             <Label Text="A-Rigator Connect · Growing smarter, one watering at a time" FontSize="12" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
         </VerticalStackLayout>
       </ScrollView>
-      <views:ConnectionOverlay Grid.Row="0" IsBusy="{Binding IsConnecting}" />
+      <views:ConnectionOverlay Grid.Row="0" IsBusy="{Binding IsConnectionOverlayVisible}" />
         <views:BottomNavigationBar Grid.Row="1" SelectedTab="Home" />
     </Grid>
 </ContentPage>
