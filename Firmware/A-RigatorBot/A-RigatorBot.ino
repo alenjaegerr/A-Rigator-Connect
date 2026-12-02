@@ -2610,6 +2610,7 @@ void printMenu() {
   Serial.println("  AUDIO STATUS              : Show audio module status");
   Serial.println("  MEM                       : Print radio/heap snapshot");
   Serial.println("  BLE OFF / BLE ON          : Diagnostic BLE memory A/B test (Remote Mode only)");
+  Serial.println("  MQTT RETRY                : Force a fresh TLS handshake (Remote Mode only)");
   Serial.println("  L 5 : Left sweep, 5 sec   |  R 5 : Right sweep, 5 sec");
   Serial.println("  B 5 : Back sweep, 5 sec   |  D 5 : Both sides, 5 sec each");
   Serial.println("  F 5 2 : Full sweep, 5 sec each, repeat twice");
@@ -2639,6 +2640,18 @@ void executeSerialLine(String line) {
       return;
     }
     setBleDiagnosticState(true);
+    return;
+  }
+  if (line == "MQTT RETRY") {
+    if (operatingMode != ROBOT_MODE_REMOTE || WiFi.status() != WL_CONNECTED) {
+      Serial.println(">> [RADIO TEST] MQTT RETRY requires Remote Mode and connected Wi-Fi.");
+      return;
+    }
+    Serial.println(">> [RADIO TEST] Restarting MQTT client for a fresh TLS handshake...");
+    mqttManager.stop();
+    mqttConfigured = mqttManager.begin(mqttConfig);
+    Serial.printf(">> [RADIO TEST] MQTT manager reinitialized: %s\n", mqttConfigured ? "YES" : "NO");
+    logRadioMemory("before forced MQTT retry");
     return;
   }
   if (factoryResetConfirmationPending) {
