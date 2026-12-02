@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
+using Microsoft.Maui.Storage;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
@@ -28,6 +30,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private const float WaterTankCapacityLiters = 7.5f;
     private const float WaterLowAlertPercent = 20.0f;
     private const float WaterLowAlertRecoveryPercent = 25.0f;
+    private const string RobotAlertHistoryPreferenceKey = "arigator_robot_alert_history";
     private bool _loadingExperienceSettings;
     private int _selectedMusicTrackIndex;
     private string _selectedLedEffect = "Off";
@@ -72,6 +75,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         _experienceSettingsService = experienceSettingsService;
         _accountService = accountService;
         _alertNotificationService = alertNotificationService;
+        LoadRobotAlerts();
         var savedExperienceSettings = _experienceSettingsService.LoadLocal();
         _selectedMusicTrackIndex = Math.Clamp(savedExperienceSettings.MusicTrack, 0, 10);
         _selectedLedEffect = RobotExperienceSettings.NormalizeLedEffect(savedExperienceSettings.LedEffect);
@@ -1353,6 +1357,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
             OnPropertyChanged(nameof(HasRobotAlerts));
             OnPropertyChanged(nameof(HasNoRobotAlerts));
+            SaveRobotAlerts();
         });
 
         _alertNotificationService.Notify(alert);
@@ -1363,6 +1368,44 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         RobotAlerts.Clear();
         OnPropertyChanged(nameof(HasRobotAlerts));
         OnPropertyChanged(nameof(HasNoRobotAlerts));
+        SaveRobotAlerts();
+    }
+
+    private void LoadRobotAlerts()
+    {
+        try
+        {
+            var json = Preferences.Default.Get(RobotAlertHistoryPreferenceKey, string.Empty);
+            if (string.IsNullOrWhiteSpace(json))
+                return;
+
+            var savedAlerts = JsonSerializer.Deserialize<List<RobotAlert>>(json);
+            if (savedAlerts is null)
+                return;
+
+            foreach (var alert in savedAlerts
+                .OrderByDescending(item => item.CreatedAt)
+                .Take(30))
+                RobotAlerts.Add(alert);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[RobotAlerts] Could not restore alert history: {ex.Message}");
+        }
+    }
+
+    private void SaveRobotAlerts()
+    {
+        try
+        {
+            Preferences.Default.Set(
+                RobotAlertHistoryPreferenceKey,
+                JsonSerializer.Serialize(RobotAlerts.Take(30).ToList()));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[RobotAlerts] Could not save alert history: {ex.Message}");
+        }
     }
 
     private void UpdateSmoothedBatteryPercentage()
