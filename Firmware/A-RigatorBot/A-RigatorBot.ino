@@ -1600,10 +1600,14 @@ void playAudioTrack(uint16_t trackNumber) {
 void serviceObstacleAudioAlert(float distanceCm) {
   const bool detected = distanceCm < OBSTACLE_STOP_CM;
   const unsigned long now = millis();
-  if (detected && (!obstacleWasDetected ||
-      now - lastObstacleAlertAt >= OBSTACLE_AUDIO_COOLDOWN_MS)) {
+  if (detected && !obstacleWasDetected) {
     playAudioTrack(SFX_OBSTACLE_DETECTED);
     lastObstacleAlertAt = now;
+  } else if (detected && now - lastObstacleAlertAt >= OBSTACLE_AUDIO_COOLDOWN_MS) {
+    playAudioTrack(SFX_OBSTACLE_DETECTED);
+    lastObstacleAlertAt = now;
+  } else if (!detected && obstacleWasDetected) {
+    playAudioTrack(SFX_OBSTACLE_CLEARED);
   }
   obstacleWasDetected = detected;
 }
@@ -2477,7 +2481,7 @@ void serviceMqttCommands() {
     const int track = payload["track"] | -1;
     if (!setMusicTrack(track)) {
       bleCommandExecution = false;
-      publishMqttCommandAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and microSD files 0011-0020");
+      publishMqttCommandAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0024-0033");
       return;
     }
   } else if (command == "irrigation_profile") {
