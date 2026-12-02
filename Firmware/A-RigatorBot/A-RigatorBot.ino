@@ -938,6 +938,9 @@ float batteryVoltage = 0.0f;
 bool batteryVoltageValid = false;
 unsigned long lastBatteryRead = 0;
 static const unsigned long BATTERY_SAMPLE_INTERVAL_MS = 1000;
+bool batterySerialMonitorEnabled = false;
+unsigned long lastBatterySerialPrintAt = 0;
+static const unsigned long BATTERY_SERIAL_PRINT_INTERVAL_MS = 1000;
 static const float BATTERY_DIVIDER_RATIO = 5.0f; // Standard 0-25V sensor module
 // Starting 2S LiFePO4 thresholds. Calibrate the voltage sensor before relying
 // on these values for safety decisions.
@@ -2740,6 +2743,26 @@ void executeSerialLine(String line) {
     Serial.println(">> [MANUAL] Irrigation stopped; robot remains braked.");
     return;
   }
+  if (line == "BATTERY MONITOR ON") {
+    batterySerialMonitorEnabled = true;
+    lastBatterySerialPrintAt = 0;
+    Serial.println(">> [BATTERY] Live voltage monitor ON (updates every 1 second).");
+    Serial.println(">> [BATTERY] Type BATTERY MONITOR OFF to stop.");
+    return;
+  }
+  if (line == "BATTERY MONITOR OFF") {
+    batterySerialMonitorEnabled = false;
+    Serial.println(">> [BATTERY] Live voltage monitor OFF.");
+    return;
+  }
+  if (line == "BATTERY") {
+    if (batteryVoltageValid)
+      Serial.printf(">> [BATTERY] Measured voltage: %.3f V | ADC GPIO: %d | Divider ratio: %.2f\n",
+        batteryVoltage, BATTERY_ADC_PIN, BATTERY_DIVIDER_RATIO);
+    else
+      Serial.println(">> [BATTERY] Reading unavailable/invalid. Check sensor wiring and ADC input.");
+    return;
+  }
   if (line == "STATUS") {
     Serial.printf(">> [STATUS] Mode: %s | Pump: %s | Irrigation: %s | STA: %s | IP: %s\n",
       currentMode == MODE_AUTONOMOUS ? "AUTONOMOUS" : "MANUAL", pumpState ? "ON" : "OFF",
@@ -3074,6 +3097,16 @@ void setup() {
   analogReadResolution(12);
   analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
   readBatteryVoltage();
+  if (batterySerialMonitorEnabled &&
+      millis() - lastBatterySerialPrintAt >= BATTERY_SERIAL_PRINT_INTERVAL_MS) {
+    lastBatterySerialPrintAt = millis();
+    if (batteryVoltageValid) {
+      Serial.printf(">> [BATTERY] %.3f V | ADC GPIO %d | %s\n",
+        batteryVoltage, BATTERY_ADC_PIN, pumpState ? "PUMP ON" : "PUMP OFF");
+    } else {
+      Serial.println(">> [BATTERY] Invalid reading - check voltage sensor wiring.");
+    }
+  }
   if (batteryVoltageValid) {
     Serial.printf(">> [POWER] Initial battery reading: %.2f V\n", batteryVoltage);
   } else {
