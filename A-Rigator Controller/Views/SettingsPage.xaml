@@ -6,7 +6,8 @@
              x:DataType="viewmodels:DashboardViewModel"
              Title=""
              BackgroundColor="{AppThemeBinding Light=#F1F6F2, Dark=#101A14}">
-    <ScrollView>
+    <Grid>
+        <ScrollView>
         <VerticalStackLayout Padding="20" Spacing="16">
             <Image Source="gator_focused.svg" HeightRequest="104" HorizontalOptions="End" Aspect="AspectFit" />
             <Button Text="‹  BACK TO PROFILE" Clicked="OnBackToProfileClicked"
@@ -152,5 +153,39 @@
             </Border>
             <Label Text="A-Rigator Connect • Local-first controller" FontSize="12" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" HorizontalTextAlignment="Center" />
         </VerticalStackLayout>
-    </ScrollView>
+        </ScrollView>
+        <Grid x:Name="WifiTransitionOverlay"
+              IsVisible="False"
+              ZIndex="100"
+              BackgroundColor="#990B1710"
+              Padding="28"
+              InputTransparent="False">
+            <Border BackgroundColor="{AppThemeBinding Light=White, Dark=#202A23}"
+                    Stroke="{AppThemeBinding Light=#D8E3DC, Dark=#3B4A40}"
+                    StrokeShape="RoundRectangle 22"
+                    Padding="28"
+                    VerticalOptions="Center"
+                    HorizontalOptions="Fill">
+                <VerticalStackLayout Spacing="18" HorizontalOptions="Center">
+                    <ActivityIndicator x:Name="WifiTransitionActivity"
+                                       IsRunning="False"
+                                       IsVisible="True"
+                                       Color="#176B45"
+                                       WidthRequest="48"
+                                       HeightRequest="48" />
+                    <Label x:Name="WifiTransitionTitleLabel"
+                           Text="Preparing Wi-Fi update"
+                           FontSize="20"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light=#172A20, Dark=#EAF4EC}" />
+                    <Label x:Name="WifiTransitionMessageLabel"
+                           Text="Please keep A-Rigator powered on and nearby."
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light=#637269, Dark=#AABBB0}" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+    </Grid>
 </ContentPage>
