@@ -522,6 +522,8 @@ void logRadioMemory(const char* stage) {
 
 // Diagnostic-only radio controls. Run these from Serial Monitor with the robot
 // stopped and in Remote Mode; they do not change the selected operating mode.
+bool startBleDiscovery();
+
 void setBleDiagnosticState(bool enabled) {
   if (enabled) {
     if (bleStackActive) {
