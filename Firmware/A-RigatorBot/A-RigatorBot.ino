@@ -605,12 +605,9 @@ bool stopBleDiscovery() {
   if (!bleStackActive) return true;
 
   Serial.println(">> [BLE] Stopping advertising and deinitializing BLE stack...");
-  const bool stopped = BLEDevice::deinit(false);
-  if (!stopped) {
-    // Fail closed: do not permit TLS while BLE shutdown is uncertain.
-    Serial.println(">> [BLE] BLEDevice::deinit(false) reported failure; Remote TLS remains blocked.");
-    return false;
-  }
+  // Arduino-ESP32 BLEDevice::deinit() returns void in this BLE library.
+  // The API provides no success value; complete local cleanup after the call.
+  BLEDevice::deinit(false);
 
   bleStackActive = false;
   bleClientConnected = false;
@@ -2940,7 +2937,6 @@ void setup() {
     connectionState = CONN_LOCAL_ACTIVE;
   } else {
     mqttConfigured = false;
-    remoteMqttStartupAttempted = false;
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(savedWifiCredentials.ssid.c_str(), savedWifiCredentials.password.c_str());
@@ -3031,7 +3027,6 @@ void loop() {
       operatingMode = ROBOT_MODE_LOCAL;
       mqttManager.stop();
       mqttConfigured = false;
-      remoteMqttStartupAttempted = false;
       WiFi.setAutoReconnect(false);
       WiFi.disconnect(false, false);
       WiFi.mode(WIFI_OFF);
@@ -3056,7 +3051,6 @@ void loop() {
       operatingMode = ROBOT_MODE_REMOTE;
       mqttManager.stop();
       mqttConfigured = false;
-      remoteMqttStartupAttempted = false;
       WiFi.mode(WIFI_STA);
       WiFi.setAutoReconnect(true);
       WiFi.begin(savedWifiCredentials.ssid.c_str(), savedWifiCredentials.password.c_str());
