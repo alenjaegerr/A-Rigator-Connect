@@ -109,12 +109,25 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
     {
         if (mode is not RobotConnectionMode.BLE and not RobotConnectionMode.IoT)
             throw new ArgumentOutOfRangeException(nameof(mode));
-        if (_preferredConnectionMode == mode) return;
+        var destinationKind = mode == RobotConnectionMode.BLE
+            ? RobotTransportKind.Local
+            : RobotTransportKind.Remote;
+        var connectedSource = _activeTransport is { ConnectionState: ConnectionState.Connected }
+            ? _activeTransport
+            : _transports.FirstOrDefault(t => t.ConnectionState == ConnectionState.Connected);
+        if (_preferredConnectionMode == mode &&
+            (connectedSource is null || connectedSource.TransportKind == destinationKind))
+            return;
 
         var local = _transports.FirstOrDefault(t => t.TransportKind == RobotTransportKind.Local);
         var remote = _transports.FirstOrDefault(t => t.TransportKind == RobotTransportKind.Remote);
-        var switchingFromLocal = _preferredConnectionMode == RobotConnectionMode.BLE;
-        var source = switchingFromLocal ? local : remote;
+        // The live transport is more trustworthy than a possibly stale saved
+        // phone preference. This also recovers when dashboard preference and
+        // firmware-reported mode temporarily disagree.
+        var switchingFromLocal = connectedSource is not null
+            ? connectedSource.TransportKind == RobotTransportKind.Local
+            : _preferredConnectionMode == RobotConnectionMode.BLE;
+        var source = connectedSource ?? (switchingFromLocal ? local : remote);
         var command = mode == RobotConnectionMode.BLE
             ? RobotControlCommand.SwitchLocal
             : RobotControlCommand.SwitchRemote;
