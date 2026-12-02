@@ -1594,7 +1594,8 @@ bool setAudioVolume(int requestedVolume) {
 void playAudioTrack(uint16_t trackNumber) {
   if (!audioAvailable || trackNumber == 0) return;
   // Idle/personality clips must never take ownership away from a selected song.
-  if (userMusicPlaybackActive && trackNumber >= SFX_IDLE_1 && trackNumber <= SFX_IDLE_3) return;
+  if ((userMusicPlaybackActive || selectedMusicTrack != 0) &&
+      trackNumber >= SFX_IDLE_1 && trackNumber <= SFX_IDLE_3) return;
   const bool isWarning = (trackNumber == SFX_OBSTACLE_DETECTED || trackNumber == SFX_WATER_LOW || trackNumber == SFX_BATTERY_LOW || trackNumber == SFX_SYSTEM_ERROR || trackNumber == SFX_EMERGENCY_STOP);
   const unsigned long now = millis();
 
@@ -1751,6 +1752,7 @@ void serviceAudioAnnouncements() {
   if (userMusicPlaybackActive || selectedMusicTrack != 0) {
     idleSoundStartedAt = 0;
     idleSoundIntervalMs = 0;
+    readyAnnouncementPending = false; // Suppress, rather than defer, the one-time ready cue.
     return;
   }
 
