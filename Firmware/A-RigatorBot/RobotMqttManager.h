@@ -7,6 +7,7 @@
 #include <PubSubClient.h>
 #include <esp_heap_caps.h>
 #include <mbedtls/error.h>
+#include <mbedtls/ssl.h>
 #include "RobotMqttConfig.h"
 
 // Requires the Arduino PubSubClient library by Nick O'Leary.
@@ -90,6 +91,14 @@ class RobotMqttManager {
     return enabled_ && mqtt_.connected();
   }
 
+  // Consume a confirmed mbedTLS allocation failure once from the main loop.
+  // Restart policy belongs to the firmware state machine, not this transport.
+  bool takeMemoryAllocationFailure() {
+    const bool detected = memoryAllocationFailureDetected_;
+    memoryAllocationFailureDetected_ = false;
+    return detected;
+  }
+
   bool publishTelemetry(const String& json) {
     return enabled_ && mqtt_.connected() &&
            mqtt_.publish(telemetryTopic_.c_str(), json.c_str(), false);
@@ -146,6 +155,7 @@ class RobotMqttManager {
   unsigned long lastConnectAttempt_ = 0;
   uint32_t reconnectIntervalMs_ = BASE_RECONNECT_INTERVAL_MS;
   bool waitingForClockLogged_ = false;
+  bool memoryAllocationFailureDetected_ = false;
 
   void clearCommandQueue() {
     for (uint8_t i = 0; i < COMMAND_QUEUE_CAPACITY; ++i) commandQueue_[i] = "";
@@ -201,6 +211,10 @@ class RobotMqttManager {
     if (!ok) {
       char tlsError[192] = {0};
       const int tlsErrorCode = tlsClient_.lastError(tlsError, sizeof(tlsError));
+      if (tlsErrorCode == MBEDTLS_ERR_SSL_ALLOC_FAILED) {
+        memoryAllocationFailureDetected_ = true;
+        Serial.println(">> [TLS] Confirmed mbedTLS allocation failure; requesting controlled memory recovery.");
+      }
       Serial.printf(">> [MQTT] Connection failed. PubSubClient state: %d\n", mqtt_.state());
       logTlsMemory("after failed handshake");
       if (tlsErrorCode != 0) {
