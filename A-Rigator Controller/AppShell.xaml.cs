@@ -133,8 +133,11 @@ public partial class AppShell : Shell
     private bool _bluetoothWarningVisible;
     private bool _bluetoothWarningDismissedForCurrentOffState;
 
-    public async Task HandleBluetoothStateChangedAsync(bool enabled)
+    public async Task HandleBluetoothStateChangedAsync(bool enabled, bool promptAgain = false)
     {
+        if (promptAgain)
+            _bluetoothWarningDismissedForCurrentOffState = false;
+
         if (enabled)
         {
             _bluetoothWarningDismissedForCurrentOffState = false;
