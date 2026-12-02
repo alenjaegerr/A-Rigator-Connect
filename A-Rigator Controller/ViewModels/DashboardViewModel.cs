@@ -1530,6 +1530,13 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             try
             {
                 _latestStatus = await _communicationService.GetStatusAsync(cancellationToken);
+                if (_latestStatus?.MusicTrack is int robotMusicTrack &&
+                    robotMusicTrack is >= 0 and <= 10)
+                {
+                    var expectedMusicFile = robotMusicTrack == 0 ? 0 : 24 + robotMusicTrack - 1;
+                    if (_latestStatus.MusicFileNumber == expectedMusicFile)
+                        ActiveMusicTrackIndex = robotMusicTrack;
+                }
                 if (!_audioVolumeDirty && _latestStatus?.AudioVolume is int reportedVolume &&
                     reportedVolume is >= 0 and <= 30)
                 {
