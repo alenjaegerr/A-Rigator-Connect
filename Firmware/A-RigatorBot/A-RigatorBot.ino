@@ -931,6 +931,10 @@ bool audioAvailable = false;
 uint8_t audioVolume = 25;
 bool ledOutputEnabled = false;
 bool ledManualOverride = false;
+enum LedEffectMode : uint8_t { LED_EFFECT_OFF, LED_EFFECT_SOLID, LED_EFFECT_PULSE, LED_EFFECT_FLASH };
+LedEffectMode ledEffectMode = LED_EFFECT_OFF;
+unsigned long ledEffectStartedAt = 0;
+uint8_t selectedMusicTrack = 0;
 unsigned long ledControllerStartedAt = 0;
 bool idleGatorLedPulseActive = false;
 unsigned long idleGatorLedPulseStartedAt = 0;
@@ -1034,7 +1038,8 @@ void serviceBleControlCommands() {
     return;
   }
   if (command != "heartbeat" && command != "irrigation_profile" &&
-      command != "audio_volume" && command != "led_output")
+      command != "audio_volume" && command != "led_output" &&
+      command != "music_track" && command != "led_effect")
     manualControlViaMqtt = false;
   bool supported = true;
   bleCommandRejected = false;
@@ -1079,7 +1084,25 @@ void serviceBleControlCommands() {
       return;
     }
     ledManualOverride = true;
+    ledEffectMode = enabled ? LED_EFFECT_SOLID : LED_EFFECT_OFF;
+    ledEffectStartedAt = millis();
     setLedOutput(enabled);
+  } else if (command == "led_effect") {
+    JsonObjectConst payload = doc["payload"].as<JsonObjectConst>();
+    const String effect = payload["effect"] | "off";
+    if (!setLedEffect(effect)) {
+      bleCommandExecution = false;
+      publishBleControlAck(commandId, "rejected", "LED_EFFECT_REJECTED", "LED effect is invalid or blocked by emergency stop");
+      return;
+    }
+  } else if (command == "music_track") {
+    JsonObjectConst payload = doc["payload"].as<JsonObjectConst>();
+    const int track = payload["track"] | -1;
+    if (!setMusicTrack(track)) {
+      bleCommandExecution = false;
+      publishBleControlAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and microSD files 0011-0020");
+      return;
+    }
   } else if (command == "irrigation_profile") {
     JsonObjectConst payload = doc["payload"].as<JsonObjectConst>();
     const int left = payload["left"] | -1;
@@ -1610,6 +1633,40 @@ void setLedOutput(bool enabled) {
   digitalWrite(LED_MOSFET_PIN, enabled ? HIGH : LOW);
 }
 
+bool setLedEffect(const String& requestedEffect) {
+  String effect = requestedEffect;
+  effect.toLowerCase();
+  LedEffectMode nextMode = LED_EFFECT_OFF;
+  if (effect == "solid") nextMode = LED_EFFECT_SOLID;
+  else if (effect == "pulse") nextMode = LED_EFFECT_PULSE;
+  else if (effect == "flash") nextMode = LED_EFFECT_FLASH;
+  else if (effect != "off") return false;
+
+  if (emergencyStopLatched && nextMode != LED_EFFECT_OFF) return false;
+  ledManualOverride = true;
+  ledEffectMode = nextMode;
+  ledEffectStartedAt = millis();
+  setLedOutput(nextMode == LED_EFFECT_SOLID ||
+               nextMode == LED_EFFECT_PULSE ||
+               nextMode == LED_EFFECT_FLASH);
+  return true;
+}
+
+bool setMusicTrack(int track) {
+  if (track < 0 || track > 10) return false;
+  selectedMusicTrack = (uint8_t)track;
+  if (track == 0) {
+    if (audioAvailable) audioPlayer.stop();
+    return true;
+  }
+  if (!audioAvailable) return false;
+
+  // The first ten root tracks are reserved for startup, status, warnings and
+  // personality sounds. User music occupies 0011.mp3 through 0020.mp3.
+  playAudioTrack((uint16_t)(10 + track));
+  return true;
+}
+
 void requestIdleGatorLedPulse() {
   // LEDs are reserved exclusively for the baby-alligator idle sound.
   idleGatorLedPulseActive = true;
@@ -1685,9 +1742,27 @@ void serviceAudioAnnouncements() {
 void serviceLedIndications() {
   const unsigned long now = millis();
 
+  if (ledManualOverride) {
+    switch (ledEffectMode) {
+      case LED_EFFECT_OFF:
+        setLedOutput(false);
+        break;
+      case LED_EFFECT_SOLID:
+        setLedOutput(true);
+        break;
+      case LED_EFFECT_PULSE:
+        setLedOutput(((now - ledEffectStartedAt) % 2000UL) < 1000UL);
+        break;
+      case LED_EFFECT_FLASH:
+        setLedOutput(((now - ledEffectStartedAt) % 400UL) < 200UL);
+        break;
+    }
+    return;
+  }
+
   // No connection/status/warning blink patterns. The only automatic LED
   // indication is a short pulse requested by the baby-alligator idle sound.
-  if (ledManualOverride) return;
+
   if (idleGatorLedPulseActive) {
     if (now - idleGatorLedPulseStartedAt < IDLE_GATOR_LED_PULSE_MS) {
       setLedOutput(true);
@@ -1867,11 +1942,11 @@ void configureManualNozzleSweep(int minimumAngle, int maximumAngle) {
   nozzleSweepDirection = 1;
   lastNozzleSweepStep = 0;
   nozzleSweepActive = true;
-  refreshManualControlLease();
+  if (currentMode != MODE_AUTONOMOUS) refreshManualControlLease();
 }
 
 void startManualNozzleSweep(int minimumAngle, int maximumAngle, const char* action) {
-  if (currentMode == MODE_AUTONOMOUS) {
+  if (currentMode == MODE_AUTONOMOUS && activeAutonomousMode != AUTO_TERRAIN) {
     markBleCommandRejected(409);
     return;
   }
@@ -1892,7 +1967,7 @@ void handleFullNozzleSweep() {
   startManualNozzleSweep(NOZZLE_MIN_SWEEP, NOZZLE_MAX_SWEEP, "nozzle_full_sweep_started");
 }
 void handleNozzleSweepStop() {
-  if (currentMode == MODE_AUTONOMOUS) {
+  if (currentMode == MODE_AUTONOMOUS && activeAutonomousMode != AUTO_TERRAIN) {
     markBleCommandRejected(409);
     return;
   }
@@ -2088,17 +2163,21 @@ void handlePumpOn() {
     markBleCommandRejected(423);
     return;
   }
-	if (currentMode == MODE_AUTONOMOUS) {
-    irrigationSequenceActive = false;
-    irrigationSequenceSpraying = false;
-    irrigationZoneLatched = false;
-	manualMotorDir = CMD_STOP;
-	driveMotor(CMD_BRAKE, 0.0);
+
+  // Terrain Mode deliberately allows operator-controlled watering while its
+  // propulsion/steering sequence continues. Other autonomous modes retain
+  // their irrigation-profile ownership and reject manual pump activation.
+  if (currentMode == MODE_AUTONOMOUS && activeAutonomousMode != AUTO_TERRAIN) {
+    markBleCommandRejected(409);
+    return;
   }
-  currentMode = MODE_MANUAL;
-  activeAutonomousMode = AUTO_NONE;
+
+  if (currentMode != MODE_AUTONOMOUS) {
+    currentMode = MODE_MANUAL;
+    activeAutonomousMode = AUTO_NONE;
+    refreshManualControlLease();
+  }
   setPump(true);
-  refreshManualControlLease();
   sendControlResponse("pump_on");
 }
 
@@ -2216,7 +2295,8 @@ void serviceMqttCommands() {
     manualControlViaMqtt = false;
   } else if (command != "heartbeat" && command != "irrigation_profile" &&
              command != "robot_config" && command != "audio_volume" &&
-             command != "led_output") {
+             command != "led_output" && command != "music_track" &&
+             command != "led_effect") {
     manualControlViaMqtt = true;
   }
 
@@ -2302,7 +2382,25 @@ void serviceMqttCommands() {
       return;
     }
     ledManualOverride = true;
+    ledEffectMode = enabled ? LED_EFFECT_SOLID : LED_EFFECT_OFF;
+    ledEffectStartedAt = millis();
     setLedOutput(enabled);
+  } else if (command == "led_effect") {
+    JsonObjectConst payload = document["payload"].as<JsonObjectConst>();
+    const String effect = payload["effect"] | "off";
+    if (!setLedEffect(effect)) {
+      bleCommandExecution = false;
+      publishMqttCommandAck(commandId, "rejected", "LED_EFFECT_REJECTED", "LED effect is invalid or blocked by emergency stop");
+      return;
+    }
+  } else if (command == "music_track") {
+    JsonObjectConst payload = document["payload"].as<JsonObjectConst>();
+    const int track = payload["track"] | -1;
+    if (!setMusicTrack(track)) {
+      bleCommandExecution = false;
+      publishMqttCommandAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and microSD files 0011-0020");
+      return;
+    }
   } else if (command == "irrigation_profile") {
     JsonObjectConst payload = document["payload"].as<JsonObjectConst>();
     const int left = payload["left"] | -1;
