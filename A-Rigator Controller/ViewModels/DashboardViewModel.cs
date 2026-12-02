@@ -37,7 +37,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _partySequenceCancellation;
     private bool _isPartySequenceRunning;
     private string _terrainBiasStatus = "Not active";
-    private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "24K Magic — Bruno Mars · 0024.mp3", "Waltz No. 2 — Dmitri Shostakovich · 0025.mp3", "Waltz of the Flowers — Tchaikovsky · 0026.mp3", "Baby Shark Dance — PINKFONG · 0027.mp3", "Raining in Manila — Lola Amour · 0028.mp3", "Magtanim Ay Di Biro — Filipino Folk Song · 0029.mp3", "Basang-Basa Sa Ulan — Aegis · 0030.mp3", "Zen Garden Ambience — 30 Minutes · 0031.mp3", "Nighttime in a Philippine Rural Town · 0032.mp3", "It Will Rain — Bruno Mars · 0033.mp3" };
+    private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "24K Magic — Bruno Mars · 0023.mp3", "Waltz No. 2 — Dmitri Shostakovich · 0024.mp3", "Waltz of the Flowers — Tchaikovsky · 0025.mp3", "Baby Shark Dance — PINKFONG · 0026.mp3", "Raining in Manila — Lola Amour · 0027.mp3", "Magtanim Ay Di Biro — Filipino Folk Song · 0028.mp3", "Basang-Basa Sa Ulan — Aegis · 0029.mp3", "Zen Garden Ambience — 30 Minutes · 0030.mp3", "Nighttime in a Philippine Rural Town · 0031.mp3", "It Will Rain — Bruno Mars · 0032.mp3" };
     private static readonly IReadOnlyList<string> LedEffectOptions = new[] { "Off", "Solid", "Pulse", "Flash" };
     private readonly SemaphoreSlim _commandLock = new(1, 1);
     private readonly SemaphoreSlim _statusLock = new(1, 1);
