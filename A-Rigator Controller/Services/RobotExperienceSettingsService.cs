@@ -63,7 +63,12 @@ public sealed class RobotExperienceSettingsService : IRobotExperienceSettingsSer
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             var rows = JsonSerializer.Deserialize<List<CloudRow>>(body, JsonOptions) ?? new();
             var row = rows.FirstOrDefault();
-            if (row?.Settings is null) return local;
+            if (row?.Settings is null)
+            {
+                if (local.UpdatedAt > DateTimeOffset.MinValue)
+                    await UploadAsync(local, cancellationToken);
+                return local;
+            }
 
             var cloud = row.Settings.Copy();
             if (row.UpdatedAt > cloud.UpdatedAt) cloud.UpdatedAt = row.UpdatedAt;
