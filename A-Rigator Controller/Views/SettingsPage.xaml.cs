@@ -94,6 +94,7 @@ public partial class SettingsPage : ContentPage
         if (!confirmed) return;
 
         var wasRemote = _robotCommunicationService.PreferredConnectionMode == RobotConnectionMode.IoT;
+        var oldWifiCleared = false;
         UpdateWifiButtonBusy(true);
         WifiTransitionOverlay.IsVisible = true;
 
@@ -133,6 +134,7 @@ public partial class SettingsPage : ContentPage
             var result = await _robotProvisioningService.ForgetSavedWifiAsync();
             if (!result.Success)
                 throw new InvalidOperationException(result.Message);
+            oldWifiCleared = true;
 
             _robotCommunicationService.PreferredConnectionMode = RobotConnectionMode.BLE;
 
@@ -150,7 +152,9 @@ public partial class SettingsPage : ContentPage
             WifiTransitionOverlay.IsVisible = false;
             await DisplayAlert(
                 "Couldn't start Wi-Fi setup",
-                $"A-Rigator's existing Wi-Fi settings have not been confirmed as cleared. Keep the robot powered on and nearby, then try again.\n\n{ex.Message}",
+                oldWifiCleared
+                    ? $"The old Wi-Fi network was cleared, but the app could not finish opening network selection. Keep A-Rigator powered on and nearby, then reopen Update Wi-Fi Settings.\n\n{ex.Message}"
+                    : $"A-Rigator's existing Wi-Fi settings have not been confirmed as cleared. Keep the robot powered on and nearby, then try again.\n\n{ex.Message}",
                 "OK");
         }
         finally
