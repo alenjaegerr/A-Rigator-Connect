@@ -201,13 +201,39 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             ? "TANK EMPTY"
             : "LIVE SENSOR";
 
-    private const float BatteryEmptyVoltage = 5.8f;
-    private const float BatteryFullVoltage = 7.2f;
+    // Initial voltage-to-charge calibration supplied from the current battery observations.
+    private const float BatteryCriticalVoltage = 4.90f;
+    private const float BatteryHalfVoltage = 5.40f;
+    private const float BatteryFullVoltage = 5.97f;
+    private const double BatteryDisplaySmoothingFactor = 0.25;
+    private double? _smoothedBatteryPercentage;
 
     public bool HasBatteryReading => _latestStatus?.BatteryVoltageValid == true && _latestStatus.BatteryVoltage is > 0;
     public string BatteryVoltageStatus => HasBatteryReading ? $"{_latestStatus!.BatteryVoltage!.Value:0.00} V" : "Waiting for sensor";
-    // Provisional 2S LiFePO4 estimate; calibrate against the actual battery and a multimeter.
-    public int? BatteryPercentage => HasBatteryReading ? Math.Clamp((int)Math.Round((_latestStatus!.BatteryVoltage!.Value - BatteryEmptyVoltage) / (BatteryFullVoltage - BatteryEmptyVoltage) * 100), 0, 100) : null;
+    private int? RawBatteryPercentage
+    {
+        get
+        {
+            if (!HasBatteryReading) return null;
+            var voltage = _latestStatus!.BatteryVoltage!.Value;
+            double percentage;
+            if (voltage >= BatteryHalfVoltage)
+            {
+                percentage = 50.0 + ((voltage - BatteryHalfVoltage) /
+                    (BatteryFullVoltage - BatteryHalfVoltage) * 50.0);
+            }
+            else
+            {
+                percentage = 5.0 + ((voltage - BatteryCriticalVoltage) /
+                    (BatteryHalfVoltage - BatteryCriticalVoltage) * 45.0);
+            }
+            return Math.Clamp((int)Math.Round(percentage), 0, 100);
+        }
+    }
+
+    public int? BatteryPercentage => _smoothedBatteryPercentage is double value
+        ? Math.Clamp((int)Math.Round(value), 0, 100)
+        : RawBatteryPercentage;
     public double BatteryProgress => (BatteryPercentage ?? 0) / 100.0;
     public string BatteryStatus => BatteryPercentage is int percentage ? $"{percentage}%" : "UNAVAILABLE";
     public string BatteryIndicatorIcon => BatteryPercentage is int percentage && percentage <= 15 ? "🪫" : "🔋";
@@ -892,6 +918,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         _pendingConnectionMode = mode;
         IsModeSwitchFailed = false;
         _latestStatus = null;
+        _smoothedBatteryPercentage = null;
         IsModeTransitioning = true;
         NotifyRobotTelemetryChanged();
         Message = mode == RobotConnectionMode.BLE
@@ -975,6 +1002,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         IsModeSwitchFailed = false;
         IsModeTransitioning = true;
         _latestStatus = null;
+        _smoothedBatteryPercentage = null;
         _communicationService.PreferredConnectionMode = restoreMode;
         NotifyRobotTelemetryChanged();
         NotifyConnectionStateChanged();
@@ -1101,6 +1129,22 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         NotifyControlStateChanged();
     }
 
+    private void UpdateSmoothedBatteryPercentage()
+    {
+        var rawPercentage = RawBatteryPercentage;
+        if (rawPercentage is null)
+        {
+            _smoothedBatteryPercentage = null;
+            return;
+        }
+
+        // Seed immediately on the first valid reading, then ease subsequent
+        // updates to avoid a jumpy dashboard while still following real changes.
+        _smoothedBatteryPercentage = _smoothedBatteryPercentage is double current
+            ? current + ((rawPercentage.Value - current) * BatteryDisplaySmoothingFactor)
+            : rawPercentage.Value;
+    }
+
     private async Task RefreshStatusAsync(CancellationToken cancellationToken = default)
     {
         if (!IsConnected)
@@ -1113,6 +1157,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             try
             {
                 _latestStatus = await _communicationService.GetStatusAsync(cancellationToken);
+                UpdateSmoothedBatteryPercentage();
                 OnPropertyChanged(nameof(RobotStatus));
                 OnPropertyChanged(nameof(MascotImage));
                 OnPropertyChanged(nameof(ModeStatus));
