@@ -1007,7 +1007,7 @@ unsigned long warningAudioPriorityUntil = 0;
 void publishBleControlAck(const String& commandId, const char* status,
                           const char* code, const char* message) {
   if (bleControlAckCharacteristic == nullptr) return;
-  StaticJsonDocument<256> doc;
+  StaticJsonDocument<384> doc;
   doc["commandId"] = commandId;
   doc["status"] = status;
   doc["code"] = code;
