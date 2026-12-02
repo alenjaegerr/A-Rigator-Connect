@@ -30,7 +30,7 @@ public partial class AppShell : Shell
         // One shared dashboard view model owns the robot connection, telemetry
         // refresh and manual-control heartbeat across all operating destinations.
         _dashboardViewModel = (DashboardViewModel)dashboardPage.BindingContext;
-        _dashboardViewModel.RemoteWifiSetupRequested += async (_, _) => await BeginWifiReplacementFlowAsync();
+        _dashboardViewModel.RemoteWifiSetupRequested += async (_, _) => await BeginRemoteRobotSetupAsync();
         _dashboardViewModel.RemoteModeSelectionRequested += async (_, _) =>
             await _dashboardViewModel.SelectConnectionModeAsync(RobotConnectionMode.IoT);
         _dashboardViewModel.LocalModeSelectionRequested += async (_, _) =>
