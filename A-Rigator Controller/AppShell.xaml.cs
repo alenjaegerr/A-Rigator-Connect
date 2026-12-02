@@ -168,6 +168,17 @@ public partial class AppShell : Shell
         await GoToAsync("//setup/pairing");
     }
 
+    public async Task BeginWifiReplacementFlowAsync()
+    {
+        var pairingPage = _pairingPage;
+        if (pairingPage is null) return;
+
+        _dashboardViewModel.StopMonitoring();
+        _robotCommunicationService.PreferredConnectionMode = RobotConnectionMode.BLE;
+        await pairingPage.BeginWifiReplacementFlowAsync();
+        await GoToAsync("//setup/pairing");
+    }
+
     private async Task BeginLocalRobotSetupAsync()
     {
         _dashboardViewModel.StopMonitoring();
