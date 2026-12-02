@@ -80,9 +80,9 @@
                     </Grid>
                     <Label Text="NOZZLE (degrees)" FontSize="12" FontAttributes="Bold" />
                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                        <VerticalStackLayout><Label Text="Minimum" FontSize="12"/><Entry x:Name="NozzleMinimumEntry" Keyboard="Numeric" Text="30" Placeholder="30"/></VerticalStackLayout>
+                        <VerticalStackLayout><Label Text="Minimum" FontSize="12"/><Entry x:Name="NozzleMinimumEntry" Keyboard="Numeric" Text="15" Placeholder="15"/></VerticalStackLayout>
                         <VerticalStackLayout Grid.Column="1"><Label Text="Center" FontSize="12"/><Entry x:Name="NozzleCenterEntry" Keyboard="Numeric" Text="90" Placeholder="90"/></VerticalStackLayout>
-                        <VerticalStackLayout Grid.Column="2"><Label Text="Maximum" FontSize="12"/><Entry x:Name="NozzleMaximumEntry" Keyboard="Numeric" Text="150" Placeholder="150"/></VerticalStackLayout>
+                        <VerticalStackLayout Grid.Column="2"><Label Text="Maximum" FontSize="12"/><Entry x:Name="NozzleMaximumEntry" Keyboard="Numeric" Text="165" Placeholder="165"/></VerticalStackLayout>
                     </Grid>
                     <Label Text="NOZZLE SECTORS (degrees)" FontSize="12" FontAttributes="Bold" />
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
