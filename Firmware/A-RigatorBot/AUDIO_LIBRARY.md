@@ -7,15 +7,15 @@ All audio files are stored in the DFPlayer Mini microSD card root directory. Use
 | Root filename | Sound | Firmware use |
 |---|---|---|
 | 0001.mp3 | Startup | Played explicitly at boot |
-| 0002.mp3 | Robot ready | Delayed readiness announcement |
+| 0002.mp3 | Reserved | No automatic ready announcement |
 | 0003.mp3 | Shutdown | Factory reset / restart shutdown cue |
 | 0004.mp3 | App connected | BLE or MQTT app connection |
 | 0005.mp3 | App disconnected | BLE or MQTT app disconnection |
 | 0006.mp3 | Irrigation starting | Irrigation sequence begins |
 | 0007.mp3 | Water spraying ambience | Pump transitions from OFF to ON |
-| 0008.mp3 | Idle sound 1 | Random idle/personality clip |
-| 0009.mp3 | Idle sound 2 | Random idle/personality clip |
-| 0010.mp3 | Idle sound 3 | Random idle/personality clip |
+| 0008.mp3 | Reserved | Idle/personality playback removed |
+| 0009.mp3 | Reserved | Idle/personality playback removed |
+| 0010.mp3 | Reserved | Idle/personality playback removed |
 | 0011.mp3 | Irrigation completed | Irrigation sequence completes |
 | 0012.mp3 | Autonomous start | Autonomous operation begins |
 | 0013.mp3 | Autonomous stop | Autonomous operation stops |
@@ -55,6 +55,6 @@ App ID 0 means No Music / stop playback and is intentionally silent; it does not
 - Keep four-digit zero-padded filenames (0001.mp3, 0024.mp3, etc.).
 - Copy the files in ascending filename order where practical.
 - Verify that DFPlayer root playback index 1 plays 0001.mp3 (startup), index 8-10 plays the three idle clips, index 23 plays 0023.mp3 (victory jingle), and index 24 plays 0024.mp3 (24K Magic).
-- Safety alerts may interrupt music. Routine idle/personality audio and the delayed ready cue must not interrupt user-selected music.
+- Idle/personality audio and the delayed ready cue are disabled. The audio playback path no longer applies idle/music ownership gates or announcement-priority suppression.
 - The app treats a track as confirmed only after the robot acknowledges the matching app track ID and root file number. Track 0 confirms a silent stop.
 - The shared autonomous audio control sets the robot's 0-30 volume over BLE or MQTT.
