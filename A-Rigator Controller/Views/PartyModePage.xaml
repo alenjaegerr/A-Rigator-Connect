@@ -19,6 +19,7 @@
                 <VerticalStackLayout Spacing="10">
                     <Label Text="PARTY MUSIC LIBRARY" FontSize="12" FontAttributes="Bold" TextColor="#2879A8" />
                     <Label Text="Choose a song, or let A-Rigator make one random pick. Music files stay in the SD card root (0024-0033)." FontSize="13" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Label Text="Your selection is a request; the status below changes only after A-Rigator confirms the track and file mapping." FontSize="11" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                     <Label Text="{Binding MusicPlaybackStatus}" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#176B45, Dark=#8ED6AC}" />
                     <Picker Title="Select a song"
                             ItemsSource="{Binding MusicTrackOptionsList}"
