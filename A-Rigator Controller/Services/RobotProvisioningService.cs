@@ -304,6 +304,7 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
 
     public async Task SetMusicTrackAsync(int track, CancellationToken cancellationToken = default)
     {
+        if (track is < 0 or > 10) throw new ArgumentOutOfRangeException(nameof(track));
         await SendBleEnvelopeAsync(RobotBleProtocol.SerializeMusicTrack(track), cancellationToken);
     }
 
@@ -445,6 +446,15 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
 
                     var status = root.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null;
                     var message = root.TryGetProperty("message", out var messageElement) ? messageElement.GetString() : null;
+                    if (string.Equals(wireCommand, "music_track", StringComparison.Ordinal))
+                    {
+                        var requestedTrack = commandDocument.RootElement.GetProperty("payload").GetProperty("track").GetInt32();
+                        var acknowledgedTrack = root.TryGetProperty("musicTrack", out var trackElement) ? trackElement.GetInt32() : -1;
+                        var expectedFile = requestedTrack == 0 ? 0 : 24 + requestedTrack - 1;
+                        var acknowledgedFile = root.TryGetProperty("musicFileNumber", out var fileElement) ? fileElement.GetInt32() : -1;
+                        if (acknowledgedTrack != requestedTrack || acknowledgedFile != expectedFile)
+                            throw new InvalidOperationException($"Music handshake mismatch. App requested track {requestedTrack} (file {expectedFile:0000}.mp3), but A-Rigator confirmed track {acknowledgedTrack} (file {acknowledgedFile:0000}.mp3).");
+                    }
                     var acceptsTransition = wireCommand is "factory_reset" or "switch_local" or "switch_remote";
                     if (!string.Equals(status, "executed", StringComparison.OrdinalIgnoreCase) &&
                         !(acceptsTransition && string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase)))
