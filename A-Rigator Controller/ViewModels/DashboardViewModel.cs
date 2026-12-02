@@ -492,8 +492,14 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public string TerrainBiasStatus
     {
         get => _terrainBiasStatus;
-        private set => SetField(ref _terrainBiasStatus, value);
+        private set
+        {
+            if (SetField(ref _terrainBiasStatus, value))
+                OnPropertyChanged(nameof(TerrainBiasDisplayText));
+        }
     }
+
+    public string TerrainBiasDisplayText => $"Current requested bias: {TerrainBiasStatus}";
 
     public bool CanPlaySelectedPartyTrack => CanStartPartyMode && SelectedMusicTrackIndex > 0;
 
