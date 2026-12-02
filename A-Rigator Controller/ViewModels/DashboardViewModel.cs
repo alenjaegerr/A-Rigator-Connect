@@ -16,6 +16,12 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private readonly IUserProfileService _userProfileService;
     private readonly IWifiSettingsService _wifiSettingsService;
     private readonly IrrigationProfileService _irrigationProfileService;
+    private readonly IRobotExperienceSettingsService _experienceSettingsService;
+    private bool _loadingExperienceSettings;
+    private int _selectedMusicTrackIndex;
+    private string _selectedLedEffect = "Off";
+    private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "Song 01", "Song 02", "Song 03", "Song 04", "Song 05", "Song 06", "Song 07", "Song 08", "Song 09", "Song 10" };
+    private static readonly IReadOnlyList<string> LedEffectOptions = new[] { "Off", "Solid", "Pulse", "Flash" };
     private readonly SemaphoreSlim _commandLock = new(1, 1);
     private readonly SemaphoreSlim _statusLock = new(1, 1);
     private CancellationTokenSource? _monitoringCancellation;
@@ -40,12 +46,17 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         IRobotCommunicationService communicationService,
         IUserProfileService userProfileService,
         IWifiSettingsService wifiSettingsService,
-        IrrigationProfileService irrigationProfileService)
+        IrrigationProfileService irrigationProfileService,
+        IRobotExperienceSettingsService experienceSettingsService)
     {
         _communicationService = communicationService;
         _userProfileService = userProfileService;
         _wifiSettingsService = wifiSettingsService;
         _irrigationProfileService = irrigationProfileService;
+        _experienceSettingsService = experienceSettingsService;
+        var savedExperienceSettings = _experienceSettingsService.LoadLocal();
+        _selectedMusicTrackIndex = Math.Clamp(savedExperienceSettings.MusicTrack, 0, 10);
+        _selectedLedEffect = RobotExperienceSettings.NormalizeLedEffect(savedExperienceSettings.LedEffect);
         _irrigationProfileService.SelectedProfileChanged += OnSelectedIrrigationProfileChanged;
         _communicationService.ConnectionStateChanged += OnConnectionStateChanged;
         _communicationService.RemoteHealthChanged += OnRemoteHealthChanged;
@@ -58,13 +69,13 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         SteerCenterCommand = new Command(async () => await SetSteeringAsync(RobotControlCommand.SteerCenter), () => CanManualControl);
         StartManualTerrainCommand = new Command(async () => await SetManualTerrainModeAsync(true), () => CanManualControl && !IsManualTerrainModeActive);
         StopManualTerrainCommand = new Command(async () => await SetManualTerrainModeAsync(false), () => CanControl && IsManualTerrainModeActive);
-        NozzleSweepLeftCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepLeft, "Left sweep"), () => CanManualControl);
-        NozzleSweepBackCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepBack, "Back sweep"), () => CanManualControl);
-        NozzleSweepRightCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepRight, "Right sweep"), () => CanManualControl);
-        NozzleSweepFullCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepFull, "Full sweep"), () => CanManualControl);
-        NozzleSweepStopCommand = new Command(async () => await StopNozzleSweepAsync(), () => CanManualControl);
+        NozzleSweepLeftCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepLeft, "Left sweep"), () => CanManualControl || CanTerrainIrrigationControl);
+        NozzleSweepBackCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepBack, "Back sweep"), () => CanManualControl || CanTerrainIrrigationControl);
+        NozzleSweepRightCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepRight, "Right sweep"), () => CanManualControl || CanTerrainIrrigationControl);
+        NozzleSweepFullCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepFull, "Full sweep"), () => CanManualControl || CanTerrainIrrigationControl);
+        NozzleSweepStopCommand = new Command(async () => await StopNozzleSweepAsync(), () => CanManualControl || CanTerrainIrrigationControl);
         StopCommand = new Command(async () => await StopAsync(), () => CanControl);
-        PumpOnCommand = new Command(async () => await SetPumpAsync(true), () => CanManualControl);
+        PumpOnCommand = new Command(async () => await SetPumpAsync(true), () => CanManualControl || CanTerrainIrrigationControl);
         PumpOffCommand = new Command(async () => await SetPumpAsync(false), () => CanControl);
         ResetShieldCommand = new Command(async () => await ResetShieldAsync(), () => CanControl);
         RefreshCommand = new Command(async () => await RefreshStatusAsync(), () => IsConnected);
@@ -450,6 +461,32 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool CanAdjustTerrainBias => CanControl && IsAutonomous && IsTerrainModeActive;
 
+    public bool CanTerrainIrrigationControl => CanControl && IsAutonomous && IsTerrainModeActive;
+
+    public IReadOnlyList<string> MusicTrackOptionsList => MusicTrackOptions;
+    public IReadOnlyList<string> LedEffectOptionsList => LedEffectOptions;
+
+    public int SelectedMusicTrackIndex
+    {
+        get => _selectedMusicTrackIndex;
+        set
+        {
+            if (SetField(ref _selectedMusicTrackIndex, Math.Clamp(value, 0, 10)) && !_loadingExperienceSettings)
+                _ = SaveExperienceSettingsAsync();
+        }
+    }
+
+    public string SelectedLedEffect
+    {
+        get => _selectedLedEffect;
+        set
+        {
+            var normalized = RobotExperienceSettings.NormalizeLedEffect(value);
+            if (SetField(ref _selectedLedEffect, normalized) && !_loadingExperienceSettings)
+                _ = SaveExperienceSettingsAsync();
+        }
+    }
+
     public bool CanStopTerrain => CanControl && IsAutonomous && IsTerrainModeActive;
 
     public bool CanManualControl => CanControl && !IsAutonomous;
@@ -534,6 +571,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         }
 
         _monitoringCancellation = new CancellationTokenSource();
+        _ = LoadExperienceSettingsAsync();
         _monitoringTask = MonitorAsync(_monitoringCancellation.Token);
     }
 
@@ -579,6 +617,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
         if (IsAutonomous)
         {
+            await ApplyExperienceSettingsToRobotAsync();
             Message = "Autonomous irrigation started. A-Rigator is now controlling its own movement and watering.";
         }
     }
@@ -594,6 +633,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         NotifyControlStateChanged();
 
         await SendCommandAsync(RobotControlCommand.AutonomousStop, CancellationToken.None);
+        await StopExperienceOutputsAsync();
         await RefreshStatusAsync();
 
         if (!IsAutonomous)
@@ -621,6 +661,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (await SendCommandAsync(RobotControlCommand.PathwayStart, CancellationToken.None))
             IsManualTerrainModeActive = false;
         await RefreshStatusAsync();
+        if (IsAutonomous) await ApplyExperienceSettingsToRobotAsync();
     }
 
     private async Task StopPathwayAsync()
@@ -628,6 +669,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (!CanStopAutonomous) return;
         Message = "Stopping Pathway Mode...";
         await SendCommandAsync(RobotControlCommand.PathwayStop, CancellationToken.None);
+        await StopExperienceOutputsAsync();
         await RefreshStatusAsync();
     }
 
@@ -646,6 +688,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (await SendCommandAsync(RobotControlCommand.TerrainStart, CancellationToken.None))
             IsManualTerrainModeActive = false;
         await RefreshStatusAsync();
+        if (IsAutonomous) await ApplyExperienceSettingsToRobotAsync();
         NotifyControlStateChanged();
     }
 
@@ -667,6 +710,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (!CanStopTerrain) return;
         Message = "Stopping Terrain Mode...";
         await SendCommandAsync(RobotControlCommand.TerrainStop, CancellationToken.None);
+        await StopExperienceOutputsAsync();
         await RefreshStatusAsync();
         NotifyControlStateChanged();
     }
@@ -728,9 +772,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     private async Task SweepNozzleAsync(RobotControlCommand command, string sweepName)
     {
-        if (!CanManualControl)
+        if (!CanManualControl && !CanTerrainIrrigationControl)
         {
-            Message = "Nozzle sweep is available only while connected in Manual mode.";
+            Message = "Nozzle sweep is available in Manual Mode or active Terrain Mode.";
             return;
         }
 
@@ -744,7 +788,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     private async Task StopNozzleSweepAsync()
     {
-        if (!CanManualControl) return;
+        if (!CanManualControl && !CanTerrainIrrigationControl) return;
         Message = "Stopping nozzle sweep and centering the nozzle...";
         if (await SendCommandAsync(RobotControlCommand.NozzleSweepStop, CancellationToken.None))
         {
@@ -755,9 +799,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     private async Task SetPumpAsync(bool enable)
     {
-        if (enable && !CanManualControl)
+        if (enable && !CanManualControl && !CanTerrainIrrigationControl)
         {
-            Message = "Pump activation is available only while connected in Manual mode.";
+            Message = "Pump activation is available in Manual Mode or active Terrain Mode.";
             return;
         }
 
@@ -1329,6 +1373,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanStopAutonomous));
         OnPropertyChanged(nameof(IsTerrainModeActive));
         OnPropertyChanged(nameof(CanAdjustTerrainBias));
+        OnPropertyChanged(nameof(CanTerrainIrrigationControl));
         OnPropertyChanged(nameof(CanStopTerrain));
         OnPropertyChanged(nameof(CanManualControl));
         OnPropertyChanged(nameof(IsManualTerrainModeActive));
@@ -1351,6 +1396,11 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         (NozzleSweepStopCommand as Command)?.ChangeCanExecute();
         (StopCommand as Command)?.ChangeCanExecute();
         (PumpOnCommand as Command)?.ChangeCanExecute();
+        (NozzleSweepLeftCommand as Command)?.ChangeCanExecute();
+        (NozzleSweepBackCommand as Command)?.ChangeCanExecute();
+        (NozzleSweepRightCommand as Command)?.ChangeCanExecute();
+        (NozzleSweepFullCommand as Command)?.ChangeCanExecute();
+        (NozzleSweepStopCommand as Command)?.ChangeCanExecute();
         (PumpOffCommand as Command)?.ChangeCanExecute();
         (ResetShieldCommand as Command)?.ChangeCanExecute();
         (RefreshCommand as Command)?.ChangeCanExecute();
@@ -1364,6 +1414,66 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         (TerrainBiasCenterCommand as Command)?.ChangeCanExecute();
         (StopTerrainCommand as Command)?.ChangeCanExecute();
         (RetryConnectionCommand as Command)?.ChangeCanExecute();
+    }
+
+    private async Task LoadExperienceSettingsAsync()
+    {
+        try
+        {
+            var settings = await _experienceSettingsService.LoadAsync();
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                _loadingExperienceSettings = true;
+                SelectedMusicTrackIndex = settings.MusicTrack;
+                SelectedLedEffect = settings.LedEffect;
+                _loadingExperienceSettings = false;
+            });
+            if (IsAutonomous) await ApplyExperienceSettingsToRobotAsync();
+        }
+        catch
+        {
+            _loadingExperienceSettings = false;
+        }
+    }
+
+    private async Task SaveExperienceSettingsAsync()
+    {
+        var settings = new RobotExperienceSettings
+        {
+            MusicTrack = SelectedMusicTrackIndex,
+            LedEffect = SelectedLedEffect,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+        await _experienceSettingsService.SaveAsync(settings);
+        if (IsAutonomous) await ApplyExperienceSettingsToRobotAsync();
+    }
+
+    private async Task ApplyExperienceSettingsToRobotAsync()
+    {
+        if (!CanControl || !IsAutonomous) return;
+        try
+        {
+            await _communicationService.SetMusicTrackAsync(SelectedMusicTrackIndex);
+            await _communicationService.SetLedEffectAsync(SelectedLedEffect);
+        }
+        catch (Exception ex)
+        {
+            Message = $"Robot entertainment settings could not be applied: {ex.Message}";
+        }
+    }
+
+    private async Task StopExperienceOutputsAsync()
+    {
+        if (!CanControl) return;
+        try
+        {
+            await _communicationService.SetMusicTrackAsync(0);
+            await _communicationService.SetLedEffectAsync("Off");
+        }
+        catch
+        {
+            // Firmware stop handlers remain authoritative for safety.
+        }
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
