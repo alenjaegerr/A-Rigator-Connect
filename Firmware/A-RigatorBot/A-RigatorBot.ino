@@ -512,6 +512,7 @@ static WifiScanCommandCallbacks wifiScanCommandCallbacks;
 static WifiCredentialCommandCallbacks wifiCredentialCommandCallbacks;
 static BleControlCommandCallbacks bleControlCommandCallbacks;
 static BLESecurity* bleSecurity = nullptr;
+static BLEAdvertising* configuredBleAdvertising = nullptr;
 
 static void logBleHeap(const char* stage) {
   const size_t internalFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -607,8 +608,14 @@ bool startBleDiscovery() {
   bleControlService->start();
 
   BLEAdvertising* advertising = BLEDevice::getAdvertising();
-  advertising->addServiceUUID(BLE_PROVISIONING_SERVICE_UUID);
-  advertising->addServiceUUID(BLE_CONTROL_SERVICE_UUID);
+  // Older Arduino-ESP32 BLEDevice::deinit(false) retains the advertising
+  // singleton. Add service UUIDs only when that object is new; otherwise
+  // every Local/Remote cycle grows its internal UUID vector.
+  if (advertising != configuredBleAdvertising) {
+    advertising->addServiceUUID(BLE_PROVISIONING_SERVICE_UUID);
+    advertising->addServiceUUID(BLE_CONTROL_SERVICE_UUID);
+    configuredBleAdvertising = advertising;
+  }
   advertising->setScanResponse(true);
   BLEDevice::startAdvertising();
   bleStackActive = true;
@@ -634,12 +641,36 @@ bool stopBleDiscovery() {
   BLEDevice::stopAdvertising();
   if (bleServer != nullptr) {
     if (bleControlService != nullptr) {
-      bleServer->removeService(bleControlService);
+      BLEService* service = bleControlService;
+      bleServer->removeService(service);
+      // The legacy service map only erases its entries; it does not own
+      // or delete the service/characteristic C++ allocations.
+      delete bleControlCommandCharacteristic;
+      delete bleControlAckCharacteristic;
+      delete bleControlTelemetryCharacteristic;
+      delete service;
       bleControlService = nullptr;
+      bleControlCommandCharacteristic = nullptr;
+      bleControlAckCharacteristic = nullptr;
+      bleControlTelemetryCharacteristic = nullptr;
     }
     if (bleProvisioningService != nullptr) {
-      bleServer->removeService(bleProvisioningService);
+      BLEService* service = bleProvisioningService;
+      bleServer->removeService(service);
+      delete bleDiscoveryCharacteristic;
+      delete bleHardwareIdCharacteristic;
+      delete bleWifiScanCharacteristic;
+      delete bleWifiCredentialCharacteristic;
+      delete bleWifiStatusCharacteristic;
+      delete bleWifiConfigCharacteristic;
+      delete service;
       bleProvisioningService = nullptr;
+      bleDiscoveryCharacteristic = nullptr;
+      bleHardwareIdCharacteristic = nullptr;
+      bleWifiScanCharacteristic = nullptr;
+      bleWifiCredentialCharacteristic = nullptr;
+      bleWifiStatusCharacteristic = nullptr;
+      bleWifiConfigCharacteristic = nullptr;
     }
   }
 
