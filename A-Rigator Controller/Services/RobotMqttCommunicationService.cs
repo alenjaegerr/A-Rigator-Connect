@@ -209,7 +209,7 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
     public Task SetMusicTrackAsync(int track, CancellationToken cancellationToken = default)
     {
         if (track is < 0 or > 10) throw new ArgumentOutOfRangeException(nameof(track));
-        return PublishCommandAsync("music_track", new { track }, null, cancellationToken);
+        return PublishCommandAsync("music_track", new { track }, null, cancellationToken, expectedMusicTrack: track);
     }
 
     public Task SetLedEffectAsync(string effect, CancellationToken cancellationToken = default)
@@ -245,7 +245,7 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
         SendCommandAsync(RobotControlCommand.ManualIrrigationStop, cancellationToken);
 
     private async Task PublishCommandAsync(string commandName, object payload, RobotControlCommand? command,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, int? expectedMusicTrack = null)
     {
         await EnsureConnectedAsync(cancellationToken);
         var commandId = Guid.NewGuid().ToString("N");
@@ -279,6 +279,12 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
             if (completed != acknowledgement.Task)
                 throw new TimeoutException("The robot did not acknowledge the remote command. Check its internet connection and try again.");
             var ack = await acknowledgement.Task;
+            if (expectedMusicTrack is int requestedTrack)
+            {
+                var expectedFile = requestedTrack == 0 ? 0 : 24 + requestedTrack - 1;
+                if (ack.MusicTrack != requestedTrack || ack.MusicFileNumber != expectedFile)
+                    throw new InvalidOperationException($"Music handshake mismatch. App requested track {requestedTrack} (file {expectedFile:0000}.mp3), but A-Rigator confirmed track {ack.MusicTrack?.ToString() ?? "unknown"} (file {ack.MusicFileNumber?.ToString("0000") ?? "unknown"}.mp3).");
+            }
             if (!string.Equals(ack.Status, "executed", StringComparison.OrdinalIgnoreCase) &&
                 !((command is RobotControlCommand.FactoryReset or RobotControlCommand.SwitchLocal or RobotControlCommand.SwitchRemote) &&
                   string.Equals(ack.Status, "accepted", StringComparison.OrdinalIgnoreCase)))
@@ -392,5 +398,7 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
         public string? Status { get; set; }
         public string? Code { get; set; }
         public string? Message { get; set; }
+        public int? MusicTrack { get; set; }
+        public int? MusicFileNumber { get; set; }
     }
 }
