@@ -266,6 +266,32 @@ public sealed class PairingViewModel : INotifyPropertyChanged
         SetStage(PairingStage.DiscoverRobot);
     }
 
+    // Return the UI to the first onboarding screen without attempting to
+    // reconnect to a robot that is in the middle of its factory-reset reboot.
+    public void ResetToFirstTimeOnboarding()
+    {
+        _isRemoteSetup = false;
+        OnPropertyChanged(nameof(IsRemoteSetup));
+        OnPropertyChanged(nameof(SuccessfulResultMessage));
+        OnPropertyChanged(nameof(CompletionButtonText));
+        ErrorMessage = string.Empty;
+        ResultMessage = string.Empty;
+        IsConnectionVerified = false;
+        IsBusy = false;
+        IsBleConnected = false;
+        SelectedBleRobot = null;
+        NearbyBleRobots.Clear();
+        NearbyWifiNetworks.Clear();
+        SelectedWifiNetwork = null;
+        WifiPassword = string.Empty;
+        SavedWifiNetwork = null;
+        SavedWifiStatusMessage = "No Wi-Fi network configured yet.";
+        WifiScanStatusMessage = "Find A-Rigator nearby to begin setup.";
+        HasScannedWifiNetworks = false;
+        BleStatusMessage = "Use Bluetooth to discover and connect to your A-Rigator.";
+        SetStage(PairingStage.DiscoverRobot);
+    }
+
     public Task StartRemoteWifiSetupFlowAsync() => BeginDiscoveryFlowAsync(isRemoteSetup: true);
 
     public Task BeginDiscoveryFlowAsync(bool isRemoteSetup) =>
