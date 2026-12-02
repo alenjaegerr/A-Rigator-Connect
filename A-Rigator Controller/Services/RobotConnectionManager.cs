@@ -214,6 +214,18 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
         await transport.SetLedOutputAsync(enabled, cancellationToken);
     }
 
+    public async Task SetMusicTrackAsync(int track, CancellationToken cancellationToken = default)
+    {
+        var transport = await GetActiveTransportAsync(cancellationToken);
+        await transport.SetMusicTrackAsync(track, cancellationToken);
+    }
+
+    public async Task SetLedEffectAsync(string effect, CancellationToken cancellationToken = default)
+    {
+        var transport = await GetActiveTransportAsync(cancellationToken);
+        await transport.SetLedEffectAsync(effect, cancellationToken);
+    }
+
     public async Task ApplyHardwareConfigurationAsync(RobotHardwareConfiguration configuration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(configuration);
