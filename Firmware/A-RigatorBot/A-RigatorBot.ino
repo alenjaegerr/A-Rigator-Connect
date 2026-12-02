@@ -52,6 +52,10 @@ bool pendingModeTransition = false;
 RobotOperatingMode requestedOperatingMode = ROBOT_MODE_LOCAL;
 unsigned long modeTransitionAt = 0;
 bool bleStackActive = false;
+// BLEDevice::deinit(true) releases BT controller memory back to the heap.
+// That memory release is irreversible until reboot, so BLE cannot be restarted
+// later in the same boot. Track it to avoid a misleading reinitialization attempt.
+bool bleControllerMemoryReleased = false;
 Preferences robotHardwarePreferences;
 bool performFactoryReset();
 static const unsigned long MODE_TRANSITION_ACK_GRACE_MS = 900;
@@ -526,6 +530,11 @@ bool startBleDiscovery();
 
 void setBleDiagnosticState(bool enabled) {
   if (enabled) {
+    if (bleControllerMemoryReleased) {
+      Serial.println(">> [RADIO TEST] BLE controller memory was released by BLE OFF (deinit(true)). A reboot is required before BLE can be initialized again.");
+      logRadioMemory("BLE ON blocked until reboot");
+      return;
+    }
     if (bleStackActive) {
       Serial.println(">> [RADIO TEST] BLE is already initialized.");
       logRadioMemory("BLE already ON");
@@ -546,6 +555,7 @@ void setBleDiagnosticState(bool enabled) {
   // This diagnostic command intentionally disconnects any BLE central.
   Serial.println(">> [RADIO TEST] Deinitializing BLE and releasing controller memory...");
   BLEDevice::deinit(true);
+  bleControllerMemoryReleased = true;
   bleStackActive = false;
   bleServer = nullptr;
   bleProvisioningService = nullptr;
@@ -570,18 +580,52 @@ void setBleDiagnosticState(bool enabled) {
 }
 
 bool startBleDiscovery() {
-  if (bleStackActive) return true;
-  if (!BLEDevice::init(BLE_DEVICE_NAME)) {
-    Serial.println(">> BLE initialization failed.");
+  if (bleStackActive) {
+    Serial.println(">> [BLE INIT] Start requested, but BLE is already active.");
+    return true;
+  }
+  if (bleControllerMemoryReleased) {
+    Serial.println(">> [BLE INIT] Cannot initialize: Bluetooth controller memory was permanently released earlier in this boot. Reboot required.");
+    logRadioMemory("BLE init blocked: controller memory released");
     return false;
   }
+
+  Serial.println(">> [BLE INIT] Stage 0: before BLEDevice::init().");
+  logRadioMemory("BLE init before stack");
+  const bool bleInitOk = BLEDevice::init(BLE_DEVICE_NAME);
+  Serial.printf(">> [BLE INIT] Stage 1: BLEDevice::init() returned %s.\n", bleInitOk ? "true" : "false");
+  logRadioMemory("BLE init after stack");
+  if (!bleInitOk) {
+    Serial.println(">> [BLE INIT][ERROR] BLEDevice::init() failed. Inspect preceding ESP32 Bluetooth/controller logs; no GATT objects were created.");
+    return false;
+  }
+
   bleServer = BLEDevice::createServer();
+  if (bleServer == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Stage 2: createServer() returned null.");
+    logRadioMemory("BLE init server creation failed");
+    return false;
+  }
+  Serial.println(">> [BLE INIT] Stage 2: GATT server created.");
+  logRadioMemory("BLE init after server");
   bleServer->setCallbacks(new RobotBleServerCallbacks());
   bleProvisioningService = bleServer->createService(BLE_PROVISIONING_SERVICE_UUID);
+  if (bleProvisioningService == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Stage 3: provisioning createService() returned null.");
+    logRadioMemory("BLE init provisioning service failed");
+    return false;
+  }
+  Serial.println(">> [BLE INIT] Stage 3: provisioning service created.");
+  logRadioMemory("BLE init after provisioning service");
   bleDiscoveryCharacteristic = bleProvisioningService->createCharacteristic(
     BLE_DISCOVERY_CHARACTERISTIC_UUID,
     BLECharacteristic::PROPERTY_READ
   );
+  if (bleDiscoveryCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Discovery characteristic creation returned null.");
+    logRadioMemory("BLE init discovery characteristic failed");
+    return false;
+  }
   bleDiscoveryCharacteristic->setValue("A-Rigator Wi-Fi provisioning available");
 
   // Stable hardware identity; unlike the phone's BLE device ID, this survives
@@ -592,12 +636,22 @@ bool startBleDiscovery() {
     BLE_HARDWARE_ID_CHARACTERISTIC_UUID,
     BLECharacteristic::PROPERTY_READ
   );
+  if (bleHardwareIdCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Hardware ID characteristic creation returned null.");
+    logRadioMemory("BLE init hardware ID characteristic failed");
+    return false;
+  }
   bleHardwareIdCharacteristic->setValue(hardwareId);
 
   bleWifiScanCharacteristic = bleProvisioningService->createCharacteristic(
     BLE_WIFI_SCAN_CHARACTERISTIC_UUID,
     BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE
   );
+  if (bleWifiScanCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Wi-Fi scan characteristic creation returned null.");
+    logRadioMemory("BLE init Wi-Fi scan characteristic failed");
+    return false;
+  }
   bleWifiScanCharacteristic->setCallbacks(new WifiScanCommandCallbacks());
   bleWifiScanCharacteristic->setValue("{\"state\":\"idle\",\"networks\":[]}");
 
@@ -605,6 +659,11 @@ bool startBleDiscovery() {
     BLE_WIFI_CREDENTIAL_CHARACTERISTIC_UUID,
     BLECharacteristic::PROPERTY_WRITE
   );
+  if (bleWifiCredentialCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Wi-Fi credential characteristic creation returned null.");
+    logRadioMemory("BLE init credential characteristic failed");
+    return false;
+  }
   bleWifiCredentialCharacteristic->setAccessPermissions(ESP_GATT_PERM_WRITE_ENCRYPTED);
   bleWifiCredentialCharacteristic->setCallbacks(new WifiCredentialCommandCallbacks());
 
@@ -612,6 +671,11 @@ bool startBleDiscovery() {
     BLE_WIFI_STATUS_CHARACTERISTIC_UUID,
     BLECharacteristic::PROPERTY_READ
   );
+  if (bleWifiStatusCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Wi-Fi status characteristic creation returned null.");
+    logRadioMemory("BLE init status characteristic failed");
+    return false;
+  }
   bleWifiStatusCharacteristic->setValue("IDLE");
 
   // Read-only status exposes the saved network name, never its password.
@@ -622,6 +686,11 @@ bool startBleDiscovery() {
   const String initialWifiConfig = savedWifiCredentialsAvailable
     ? String("SAVED:") + savedWifiCredentials.ssid
     : String("NONE");
+  if (bleWifiConfigCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Wi-Fi config characteristic creation returned null.");
+    logRadioMemory("BLE init config characteristic failed");
+    return false;
+  }
   bleWifiConfigCharacteristic->setAccessPermissions(ESP_GATT_PERM_READ_ENCRYPTED);
   bleWifiConfigCharacteristic->setValue(initialWifiConfig.c_str());
 
@@ -630,6 +699,8 @@ bool startBleDiscovery() {
   security->setCapability(ESP_IO_CAP_NONE);
 
   bleProvisioningService->start();
+  Serial.println(">> [BLE INIT] Stage 4: provisioning service started.");
+  logRadioMemory("BLE init after provisioning service start");
 
   // Separate control service keeps the existing Wi-Fi provisioning UUIDs
   // stable while adding command, acknowledgement, and telemetry channels.
@@ -637,28 +708,53 @@ bool startBleDiscovery() {
   bleControlCommandCharacteristic = bleControlService->createCharacteristic(
     BLE_CONTROL_COMMAND_UUID, BLECharacteristic::PROPERTY_WRITE
   );
+  if (bleControlCommandCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Control command characteristic creation returned null.");
+    logRadioMemory("BLE init control command characteristic failed");
+    return false;
+  }
   bleControlCommandCharacteristic->setAccessPermissions(ESP_GATT_PERM_WRITE_ENCRYPTED);
   bleControlCommandCharacteristic->setCallbacks(new BleControlCommandCallbacks());
 
   bleControlAckCharacteristic = bleControlService->createCharacteristic(
     BLE_CONTROL_ACK_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY
   );
+  if (bleControlAckCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Control acknowledgement characteristic creation returned null.");
+    logRadioMemory("BLE init control acknowledgement characteristic failed");
+    return false;
+  }
   bleControlAckCharacteristic->setAccessPermissions(ESP_GATT_PERM_READ_ENCRYPTED);
   bleControlAckCharacteristic->setValue("{\"status\":\"ready\"}");
 
   bleControlTelemetryCharacteristic = bleControlService->createCharacteristic(
     BLE_CONTROL_TELEMETRY_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY
   );
+  if (bleControlTelemetryCharacteristic == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Control telemetry characteristic creation returned null.");
+    logRadioMemory("BLE init control telemetry characteristic failed");
+    return false;
+  }
   bleControlTelemetryCharacteristic->setAccessPermissions(ESP_GATT_PERM_READ_ENCRYPTED);
   bleControlTelemetryCharacteristic->setValue("{}");
   bleControlService->start();
+  Serial.println(">> [BLE INIT] Stage 5: control service started.");
+  logRadioMemory("BLE init after control service start");
 
   BLEAdvertising* advertising = BLEDevice::getAdvertising();
+  if (advertising == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Stage 6: getAdvertising() returned null.");
+    logRadioMemory("BLE init advertising object failed");
+    return false;
+  }
+  Serial.println(">> [BLE INIT] Stage 6: advertising object acquired.");
   advertising->addServiceUUID(BLE_PROVISIONING_SERVICE_UUID);
   advertising->addServiceUUID(BLE_CONTROL_SERVICE_UUID);
   advertising->setScanResponse(true);
   BLEDevice::startAdvertising();
   bleStackActive = true;
+  Serial.println(">> [BLE INIT] Stage 7: startAdvertising() invoked.");
+  logRadioMemory("BLE init complete and advertising");
   Serial.println(">> BLE discovery advertising started (A-Rigator).");
   return true;
 }
