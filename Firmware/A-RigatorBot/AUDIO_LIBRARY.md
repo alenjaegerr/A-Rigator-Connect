@@ -16,8 +16,8 @@ These filenames are reserved and must never be repurposed as music.
 | 0006.mp3 | Irrigation starting | Irrigation sequence begins |
 | 0007.mp3 | Water spraying ambience | Pump transitions from OFF to ON |
 | 0008.mp3 | Irrigation completed | Irrigation sequence completes |
-| 0009.mp3 | Irrigation paused | Reserved for explicit pause state |
-| 0010.mp3 | Irrigation resumed | Reserved for explicit resume state |
+| 0009.mp3 | Irrigation paused | Reserved until an explicit pause command/state is implemented |
+| 0010.mp3 | Irrigation resumed | Reserved until an explicit resume command/state is implemented |
 | 0011.mp3 | Autonomous mode activated | Autonomous mode starts |
 | 0012.mp3 | Autonomous mode stopped | Autonomous mode stops |
 | 0013.mp3 | Obstacle detected | Obstacle enters stop range |
@@ -29,7 +29,7 @@ These filenames are reserved and must never be repurposed as music.
 | 0019.mp3 | Emergency stop | Emergency stop is latched |
 | 0020.mp3 | Cute alligator growl | Random idle / personality sound |
 | 0021.mp3 | Happy electronic chirp | Tank level recovers to 25% or more |
-| 0022.mp3 | Funny confirmation | Reserved for explicit confirmation feedback |
+| 0022.mp3 | Funny confirmation | Party Mode No Music / stop-playback confirmation |
 | 0023.mp3 | Victory jingle | Delayed sting after irrigation completes |
 
 ## User-selectable music
