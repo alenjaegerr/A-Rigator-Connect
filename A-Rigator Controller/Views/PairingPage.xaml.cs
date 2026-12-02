@@ -59,5 +59,10 @@ public partial class PairingPage : ContentPage
         return ((PairingViewModel)BindingContext).BeginDiscoveryFlowAsync(isRemoteSetup);
     }
 
+    public Task BeginWifiReplacementFlowAsync()
+    {
+        return ((PairingViewModel)BindingContext).BeginWifiReplacementFlowAsync();
+    }
+
 
 }
