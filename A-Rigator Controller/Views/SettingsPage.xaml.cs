@@ -179,7 +179,14 @@ public partial class SettingsPage : ContentPage
             catch (Exception ex)
             {
                 lastError = ex;
-                await Task.Delay(TimeSpan.FromSeconds(1), cancellation.Token);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellation.Token);
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+                {
+                    break;
+                }
             }
         }
 
