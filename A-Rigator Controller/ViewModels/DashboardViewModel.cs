@@ -33,6 +33,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private const string RobotAlertHistoryPreferenceKey = "arigator_robot_alert_history";
     private bool _loadingExperienceSettings;
     private int _selectedMusicTrackIndex;
+    private int _activeMusicTrackIndex;
+    private readonly SemaphoreSlim _partyCommandLock = new(1, 1);
     private string _selectedLedEffect = "Off";
     private CancellationTokenSource? _partySequenceCancellation;
     private bool _isPartySequenceRunning;
@@ -583,6 +585,20 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             }
         }
     }
+
+    public int ActiveMusicTrackIndex
+    {
+        get => _activeMusicTrackIndex;
+        private set
+        {
+            if (SetField(ref _activeMusicTrackIndex, value))
+                OnPropertyChanged(nameof(MusicPlaybackStatus));
+        }
+    }
+
+    public string MusicPlaybackStatus => ActiveMusicTrackIndex > 0
+        ? $"Robot confirmed: {MusicTrackOptions[ActiveMusicTrackIndex]}"
+        : "No music confirmed as playing.";
 
     public string SelectedLedEffect
     {
@@ -1749,15 +1765,25 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private async Task PlaySelectedPartyTrackAsync()
     {
         if (!CanStartPartyMode || SelectedMusicTrackIndex is < 1 or > 10) return;
+        await _partyCommandLock.WaitAsync();
         try
         {
-            await _communicationService.SetMusicTrackAsync(SelectedMusicTrackIndex);
+            if (!CanStartPartyMode) return;
+            var requestedTrack = SelectedMusicTrackIndex;
+            Message = $"Waiting for A-Rigator to confirm {MusicTrackOptions[requestedTrack]}...";
+            await _communicationService.SetMusicTrackAsync(requestedTrack);
+            ActiveMusicTrackIndex = requestedTrack;
             await _communicationService.SetLedEffectAsync(SelectedLedEffect);
-            Message = $"{MusicTrackOptions[SelectedMusicTrackIndex]} is playing.";
+            Message = $"A-Rigator confirmed {MusicTrackOptions[requestedTrack]} is playing.";
         }
         catch (Exception ex)
         {
-            Message = $"Could not start party playback: {ex.Message}";
+            ActiveMusicTrackIndex = 0;
+            Message = $"Could not confirm party playback: {ex.Message}";
+        }
+        finally
+        {
+            _partyCommandLock.Release();
         }
     }
 
@@ -1772,33 +1798,46 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (track == SelectedMusicTrackIndex)
             track = (track % 10) + 1;
 
+        await _partyCommandLock.WaitAsync(token);
         try
         {
+            if (!CanStartPartyMode) return;
             _isPartySequenceRunning = true;
             NotifyControlStateChanged();
-            Message = "Party sequence: LED flash introduction...";
-            await _communicationService.SetLedEffectAsync("Flash");
+            ActiveMusicTrackIndex = 0;
+            Message = "Random party pick: LED flash introduction...";
+            await _communicationService.SetLedEffectAsync("Flash", token);
             await Task.Delay(1200, token);
             token.ThrowIfCancellationRequested();
 
+            Message = $"Waiting for A-Rigator to confirm {MusicTrackOptions[track]}...";
+            await _communicationService.SetMusicTrackAsync(track, token);
+            ActiveMusicTrackIndex = track;
             SelectedMusicTrackIndex = track;
-            await _communicationService.SetMusicTrackAsync(track);
-            await _communicationService.SetLedEffectAsync("Pulse");
-            Message = $"Party sequence running · {MusicTrackOptions[track]} · Pulsing LEDs";
+            await _communicationService.SetLedEffectAsync("Pulse", token);
+            Message = $"Random party pick confirmed · {MusicTrackOptions[track]} · Pulsing LEDs";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // Stop Party handles the hardware outputs after cancellation.
+            // Stop Party waits for this sequence to release the command lock,
+            // then sends the authoritative silent-stop command.
         }
         catch (Exception ex)
         {
-            Message = $"Party sequence could not start: {ex.Message}";
-            await StopPartyModeAsync();
+            ActiveMusicTrackIndex = 0;
+            Message = $"Random party pick failed: {ex.Message}";
+            try
+            {
+                await _communicationService.SetMusicTrackAsync(0, CancellationToken.None);
+                await _communicationService.SetLedEffectAsync("Off", CancellationToken.None);
+            }
+            catch { }
         }
         finally
         {
             _isPartySequenceRunning = false;
             NotifyControlStateChanged();
+            _partyCommandLock.Release();
         }
     }
 
@@ -1806,18 +1845,24 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     {
         _partySequenceCancellation?.Cancel();
         if (!CanControl) return;
+        await _partyCommandLock.WaitAsync();
         try
         {
-            await _communicationService.SetMusicTrackAsync(0);
-            await _communicationService.SetLedEffectAsync("Off");
-            Message = "Party Mode stopped. Music and LEDs are off.";
+            await _communicationService.SetMusicTrackAsync(0, CancellationToken.None);
+            ActiveMusicTrackIndex = 0;
+            await _communicationService.SetLedEffectAsync("Off", CancellationToken.None);
+            Message = "Party Mode stopped. A-Rigator confirmed music off and LEDs off.";
         }
         catch (Exception ex)
         {
             Message = $"Party Mode stop command failed: {ex.Message}";
         }
-        _isPartySequenceRunning = false;
-        NotifyControlStateChanged();
+        finally
+        {
+            _isPartySequenceRunning = false;
+            NotifyControlStateChanged();
+            _partyCommandLock.Release();
+        }
     }
 
     private async Task LoadExperienceSettingsAsync()
@@ -1859,6 +1904,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         try
         {
             await _communicationService.SetMusicTrackAsync(SelectedMusicTrackIndex);
+            ActiveMusicTrackIndex = SelectedMusicTrackIndex;
             await _communicationService.SetLedEffectAsync(SelectedLedEffect);
         }
         catch (Exception ex)
@@ -1873,6 +1919,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         try
         {
             await _communicationService.SetMusicTrackAsync(0);
+            ActiveMusicTrackIndex = 0;
             await _communicationService.SetLedEffectAsync("Off");
         }
         catch
