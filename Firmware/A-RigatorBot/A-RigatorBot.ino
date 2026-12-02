@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.1"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-audio-root-library"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-audio-root-library-v2"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -934,19 +934,23 @@ DFRobotDFPlayerMini audioPlayer;
 bool audioAvailable = false;
 uint8_t audioVolume = 25;
 
-// Root-directory DFPlayer catalog. Effects 0001-0023 are reserved.
+// Root-directory DFPlayer catalog. Startup is 0001; idle clips are 0008-0010;
+// the ten user music tracks begin at 0023 and continue through 0032.
 enum RobotSoundEffect : uint8_t {
   SFX_STARTUP=1, SFX_READY=2, SFX_SHUTDOWN=3, SFX_APP_CONNECTED=4,
   SFX_APP_DISCONNECTED=5, SFX_IRRIGATION_START=6, SFX_WATER_SPRAY=7,
-  SFX_IRRIGATION_COMPLETE=8, SFX_IRRIGATION_PAUSED=9, SFX_IRRIGATION_RESUMED=10,
-  SFX_AUTONOMOUS_START=11, SFX_AUTONOMOUS_STOP=12, SFX_OBSTACLE_DETECTED=13,
-  SFX_OBSTACLE_CLEARED=14, SFX_NAVIGATION_COMPLETE=15, SFX_WATER_LOW=16,
-  SFX_BATTERY_LOW=17, SFX_SYSTEM_ERROR=18, SFX_EMERGENCY_STOP=19,
-  SFX_GATOR_GROWL=20, SFX_HAPPY_CHIRP=21, SFX_FUNNY_CONFIRMATION=22, SFX_VICTORY=23
+  SFX_IDLE_1=8, SFX_IDLE_2=9, SFX_IDLE_3=10,
+  SFX_IRRIGATION_COMPLETE=11, SFX_AUTONOMOUS_START=12,
+  SFX_AUTONOMOUS_STOP=13, SFX_OBSTACLE_DETECTED=14,
+  SFX_OBSTACLE_CLEARED=15, SFX_NAVIGATION_COMPLETE=16,
+  SFX_WATER_LOW=17, SFX_BATTERY_LOW=18, SFX_SYSTEM_ERROR=19,
+  SFX_EMERGENCY_STOP=20, SFX_FUNNY_CONFIRMATION=21, SFX_VICTORY=22
 };
-static const uint16_t MUSIC_ROOT_FIRST_FILE=24;
+static const uint16_t MUSIC_ROOT_FIRST_FILE=23;
 static const uint8_t MUSIC_TRACK_COUNT=10;
+static const uint16_t MUSIC_ROOT_LAST_FILE=MUSIC_ROOT_FIRST_FILE + MUSIC_TRACK_COUNT - 1;
 bool waterLowAudioWarningActive=false;
+bool userMusicPlaybackActive = false;
 bool victoryAudioPending=false;
 unsigned long victoryAudioDueAt=0;
 bool ledOutputEnabled = false;
@@ -1122,7 +1126,7 @@ void serviceBleControlCommands() {
     const int track = payload["track"] | -1;
     if (!setMusicTrack(track)) {
       bleCommandExecution = false;
-      publishBleControlAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0024-0033");
+      publishBleControlAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0023-0032");
       return;
     }
   } else if (command == "irrigation_profile") {
@@ -1694,6 +1698,7 @@ bool setMusicTrack(int track) {
   if (track < 0 || track > MUSIC_TRACK_COUNT) return false;
   if (track > 0 && !audioAvailable) return false;
   selectedMusicTrack = (uint8_t)track;
+  userMusicPlaybackActive = track > 0;
   if (track == 0) {
     if (audioAvailable) audioPlayer.stop();
     playAudioTrack(SFX_FUNNY_CONFIRMATION);
@@ -1723,7 +1728,7 @@ void serviceWaterLevelAudioWarning() {
   if (waterLevelPercent <= 20.0f && !waterLowAudioWarningActive) {
     waterLowAudioWarningActive=true; playAudioTrack(SFX_WATER_LOW);
   } else if (waterLevelPercent >= 25.0f && waterLowAudioWarningActive) {
-    waterLowAudioWarningActive=false; playAudioTrack(SFX_HAPPY_CHIRP);
+    waterLowAudioWarningActive=false; // Recovery is silent; 0008-0010 are reserved for idle clips.
   }
 }
 
@@ -1744,9 +1749,13 @@ void serviceAudioAnnouncements() {
     Serial.println(">> [AUDIO] Ready announcement triggered.");
   }
 
-  // User-selected music takes priority over routine personality chatter.
-  // Safety warnings remain able to interrupt music through playAudioTrack().
-  if (selectedMusicTrack != 0) return;
+  // User-selected music owns playback during Party Mode and in Pathway/Terrain.
+  // Never let idle/personality clips overwrite it; safety alerts remain higher priority.
+  if (userMusicPlaybackActive || selectedMusicTrack != 0) {
+    idleSoundStartedAt = 0;
+    idleSoundIntervalMs = 0;
+    return;
+  }
 
   const bool moving = !irrigationSequenceActive &&
       (manualMotorDir == CMD_CW || manualMotorDir == CMD_CCW ||
@@ -1756,17 +1765,17 @@ void serviceAudioAnnouncements() {
 
   if (moving && !wasRobotMoving &&
       now - lastPersonalitySoundAt >= MOVEMENT_SOUND_COOLDOWN_MS) {
-    playAudioTrack(SFX_GATOR_GROWL);
+    playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
     lastPersonalitySoundAt = now;
   }
   wasRobotMoving = moving;
 
   if (irrigatingAutonomously && !wasAutonomousIrrigating) {
-    playAudioTrack(SFX_GATOR_GROWL);
+    playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
     lastPersonalitySoundAt = now;
   } else if (irrigatingAutonomously &&
              now - lastPersonalitySoundAt >= IRRIGATION_CHATTER_INTERVAL_MS) {
-    playAudioTrack(SFX_GATOR_GROWL);
+    playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
     lastPersonalitySoundAt = now;
   }
   wasAutonomousIrrigating = irrigatingAutonomously;
@@ -1791,7 +1800,7 @@ void serviceAudioAnnouncements() {
 
     if (idleSoundIntervalMs > 0 &&
         now - idleSoundStartedAt >= idleSoundIntervalMs) {
-      playAudioTrack(SFX_GATOR_GROWL);
+      playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
       requestIdleGatorLedPulse(); // One brief flash synchronized with the baby-gator squeak.
       lastPersonalitySoundAt = now;
       idleSoundStartedAt = now;
@@ -2482,7 +2491,7 @@ void serviceMqttCommands() {
     const int track = payload["track"] | -1;
     if (!setMusicTrack(track)) {
       bleCommandExecution = false;
-      publishMqttCommandAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0024-0033");
+      publishMqttCommandAck(commandId, "rejected", "MUSIC_TRACK_UNAVAILABLE", "Select No Music or a valid track; verify the DFPlayer and root microSD files 0023-0032");
       return;
     }
   } else if (command == "irrigation_profile") {
@@ -3387,7 +3396,7 @@ void setup() {
   // period; never turn the shared LED load fully on during startup.
   setLedOutput(false);
   printMenu();
-  playAudioTrack(SFX_STARTUP);
+  playAudioTrack(1); // 0001.mp3 — startup sound is always the first root file.
   startupAnnouncementAt = millis();
   readyAnnouncementPending = audioAvailable;
 
