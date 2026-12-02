@@ -36,20 +36,20 @@ These filenames are reserved and must never be repurposed as music.
 
 Music files also live in the root directory, beginning at 0024.mp3. App command IDs remain 1-10 and are translated by firmware to root indexes 24-33.
 
-| App music ID | Root file | Display title |
-|---:|---|---|
-| 1 | 0024.mp3 | Title to be supplied (example: 24K Magic) |
-| 2 | 0025.mp3 | Title to be supplied |
-| 3 | 0026.mp3 | Title to be supplied |
-| 4 | 0027.mp3 | Title to be supplied |
-| 5 | 0028.mp3 | Title to be supplied |
-| 6 | 0029.mp3 | Title to be supplied |
-| 7 | 0030.mp3 | Title to be supplied |
-| 8 | 0031.mp3 | Title to be supplied |
-| 9 | 0032.mp3 | Title to be supplied |
-| 10 | 0033.mp3 | Title to be supplied |
+| App music ID | Root file | Display title | Original supplied filename |
+|---:|---|---|---|
+| 1 | 0024.mp3 | 24K Magic — Bruno Mars | 24K Magic (extension/name not specified) |
+| 2 | 0025.mp3 | Waltz No. 2 — Dmitri Shostakovich | Dmitri Shostakovich - Waltz No. 2.mp3 |
+| 3 | 0026.mp3 | Waltz of the Flowers — Tchaikovsky | Tchaikovsky - Waltz of The Flowers.mp3 |
+| 4 | 0027.mp3 | Baby Shark Dance — PINKFONG | Baby Shark Dance #babyshark Most Viewed Video Animal Songs PINKFONG Songs for Children.mp3 |
+| 5 | 0028.mp3 | Raining in Manila — Lola Amour | Lola Amour - Raining in Manila (Official Lyric Video).mp3 |
+| 6 | 0029.mp3 | Magtanim Ay Di Biro — Filipino Folk Song | Magtanim Ay Di Biro Filipino Folk Song robie317.mp3 |
+| 7 | 0030.mp3 | Basang-Basa Sa Ulan — Aegis | Aegis - Basang-Basa Sa Ulan (Lyrics).mp3 |
+| 8 | 0031.mp3 | Zen Garden Ambience — 30 Minutes | 30 Min Zen Garden Ambience Bamboo Flute, Koto & Nature Sounds ASMR.mp3 |
+| 9 | 0032.mp3 | Nighttime in a Philippine Rural Town | Night Ambient Sounds – Nighttime in a Philippine Rural Town [RAW AUDIO].mp3 |
+| 10 | 0033.mp3 | It Will Rain — Bruno Mars | Bruno Mars - It Will Rain (Lyrics).mp3 |
 
-App ID 0 means No Music / stop playback. Add future songs after 0033.mp3 without renumbering the sound effects.
+App ID 0 means No Music / stop playback. Rename each supplied song file to its assigned four-digit root filename in the table (for example, the Shostakovich file becomes 0025.mp3). The first entry was supplied as “24k magic” without an exact source filename; use 0024.mp3 for that song. Add future songs after 0033.mp3 without renumbering the sound effects.
 
 ## DFPlayer handling notes
 
