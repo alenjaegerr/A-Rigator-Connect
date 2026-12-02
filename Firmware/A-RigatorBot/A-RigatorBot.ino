@@ -634,7 +634,7 @@ bool stopBleDiscovery() {
   bleWifiConfigCharacteristic = nullptr;
   bleHardwareIdCharacteristic = nullptr;
 
-  Serial.printf(">> [BLE] Stack stopped; controller memory retained for restart. Free heap: %u B\\n",
+  Serial.printf(">> [BLE] Stack stopped; controller memory retained for restart. Free heap: %u B\n",
                 ESP.getFreeHeap());
   return true;
 }
