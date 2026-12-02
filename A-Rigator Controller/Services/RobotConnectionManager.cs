@@ -100,10 +100,6 @@ public sealed class RobotConnectionManager : IRobotCommunicationService
     }
 
     /// <summary>
-    /// Switches the ESP32 operating mode through BLE only. This keeps the mode
-    /// handoff independent of router, internet, and MQTT availability.
-    /// </summary>
-    /// <summary>
     /// Hands off through the transport that is active in the current mode:
     /// BLE for Local -> Remote, MQTT for Remote -> Local.
     /// </summary>
