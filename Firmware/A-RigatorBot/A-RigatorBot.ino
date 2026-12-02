@@ -7,8 +7,8 @@
 #include <esp_heap_caps.h>
 
 // Firmware version reported through BLE telemetry and MQTT.
-#define ARIGATOR_FIRMWARE_VERSION "0.1.0"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-auto-memory-recovery"
+#define ARIGATOR_FIRMWARE_VERSION "0.1.1"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-mode-interlocks"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -2082,6 +2082,11 @@ void handlePathwayStart() {
 }
 
 void handlePathwayStop() {
+  // A stale Pathway screen must never stop a different autonomous mode.
+  if (currentMode != MODE_AUTONOMOUS || activeAutonomousMode != AUTO_PATHWAY) {
+    markBleCommandRejected(409);
+    return;
+  }
   handleAutonomousStop();
   Serial.println(">> [PATHWAY] Line-following mode stopped.");
 }
@@ -2114,6 +2119,11 @@ void handleTerrainBiasRight() { setTerrainBias(1, "terrain_bias_right"); }
 void handleTerrainBiasCenter() { setTerrainBias(0, "terrain_bias_center"); }
 
 void handleTerrainStop() {
+  // Keep mode-specific stop commands scoped to the mode they own.
+  if (currentMode != MODE_AUTONOMOUS || activeAutonomousMode != AUTO_TERRAIN) {
+    markBleCommandRejected(409);
+    return;
+  }
   handleAutonomousStop();
   Serial.println(">> [TERRAIN] Twist movement stopped.");
 }
