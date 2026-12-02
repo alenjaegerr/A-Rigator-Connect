@@ -146,6 +146,37 @@
             </Border>
 
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=White, Dark=#202A23}" Stroke="{AppThemeBinding Light=#D8E3DC, Dark=#3B4A40}" StrokeShape="RoundRectangle 16">
+                <VerticalStackLayout Spacing="10">
+                    <Label Text="DEVELOPER SETTINGS" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <VerticalStackLayout Spacing="3">
+                            <Label Text="Diagnosis" FontSize="17" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#17231C, Dark=White}" />
+                            <Label Text="Live robot telemetry and troubleshooting tools." FontSize="13" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" />
+                        </VerticalStackLayout>
+                        <Button x:Name="ToggleDiagnosisButton" Grid.Column="1" Text="OPEN" Clicked="OnToggleDiagnosisClicked" BackgroundColor="#52615A" TextColor="White" VerticalOptions="Center" />
+                    </Grid>
+                    <VerticalStackLayout x:Name="DiagnosisContent" IsVisible="False" Spacing="10">
+                        <Label Text="LIVE VOLTAGE CLI" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" />
+                        <Label Text="Read battery-voltage telemetry from the connected robot over the app's active connection. USB connection to the robot is not required. Keep A-Rigator powered on and connected." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                        <Border Padding="10" BackgroundColor="{AppThemeBinding Light=#101A14, Dark=#0A100C}" Stroke="#35483B" StrokeShape="RoundRectangle 10">
+                            <ScrollView HeightRequest="220">
+                                <Label x:Name="VoltageCliOutputLabel" Text="A-Rigator Voltage CLI&#10;Waiting to start…" FontFamily="monospace" FontSize="12" TextColor="#9FE3B2" LineBreakMode="WordWrap" />
+                            </ScrollView>
+                        </Border>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <Button x:Name="StartVoltageMonitorButton" Text="START MONITOR" Clicked="OnStartVoltageMonitorClicked" BackgroundColor="#176B45" TextColor="White" />
+                            <Button x:Name="StopVoltageMonitorButton" Grid.Column="1" Text="STOP" Clicked="OnStopVoltageMonitorClicked" BackgroundColor="#52615A" TextColor="White" IsEnabled="False" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <Button x:Name="ReadVoltageOnceButton" Text="READ ONCE" Clicked="OnReadVoltageOnceClicked" BackgroundColor="#2879A8" TextColor="White" />
+                            <Button x:Name="CopyVoltageCliButton" Grid.Column="1" Text="COPY LOG" Clicked="OnCopyVoltageCliClicked" BackgroundColor="#52615A" TextColor="White" />
+                        </Grid>
+                        <Label x:Name="VoltageCliStatusLabel" Text="Not monitoring. Connect to A-Rigator to begin." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                        <Label Text="Note: readings are reported by the ESP32's voltage sensor and are not a calibrated battery percentage. Remote Mode displays the latest telemetry received by the app." FontSize="11" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+            <Border Padding="16" BackgroundColor="{AppThemeBinding Light=White, Dark=#202A23}" Stroke="{AppThemeBinding Light=#D8E3DC, Dark=#3B4A40}" StrokeShape="RoundRectangle 16">
                 <VerticalStackLayout Spacing="8">
                     <Label Text="SAFETY" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#52615A, Dark=#B3C3B9}" />
                     <Label Text="Test autonomous movement in a clear, supervised area. Keep hands away from moving parts and stop the robot if its behavior differs from expectations." FontSize="13" TextColor="{AppThemeBinding Light=#17231C, Dark=#E0E8E2}" />
