@@ -1836,12 +1836,21 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             Message = musicConfirmed
                 ? $"Music is confirmed, but the random party LED effect failed: {ex.Message}"
                 : $"Random party pick failed: {ex.Message}";
-            try
+            if (!musicConfirmed)
             {
-                await _communicationService.SetMusicTrackAsync(0, CancellationToken.None);
-                await _communicationService.SetLedEffectAsync("Off", CancellationToken.None);
+                try
+                {
+                    await _communicationService.SetMusicTrackAsync(0, CancellationToken.None);
+                    await _communicationService.SetLedEffectAsync("Off", CancellationToken.None);
+                }
+                catch { }
             }
-            catch { }
+            else
+            {
+                // Keep the confirmed song playing; only best-effort reset the lights.
+                try { await _communicationService.SetLedEffectAsync("Off", CancellationToken.None); }
+                catch { }
+            }
         }
         finally
         {
