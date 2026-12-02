@@ -934,12 +934,11 @@ DFRobotDFPlayerMini audioPlayer;
 bool audioAvailable = false;
 uint8_t audioVolume = 25;
 
-// Root-directory DFPlayer catalog. Startup is 0001; idle clips are 0008-0010;
-// victory is 0023; music occupies 0024-0033.
+// Root-directory DFPlayer catalog. Startup is 0001; 0008-0010 are reserved
+// and intentionally unused; victory is 0023; music occupies 0024-0033.
 enum RobotSoundEffect : uint8_t {
-  SFX_STARTUP=1, SFX_READY=2, SFX_SHUTDOWN=3, SFX_APP_CONNECTED=4,
+  SFX_STARTUP=1, SFX_SHUTDOWN=3, SFX_APP_CONNECTED=4,
   SFX_APP_DISCONNECTED=5, SFX_IRRIGATION_START=6, SFX_WATER_SPRAY=7,
-  SFX_IDLE_1=8, SFX_IDLE_2=9, SFX_IDLE_3=10,
   SFX_IRRIGATION_COMPLETE=11, SFX_AUTONOMOUS_START=12,
   SFX_AUTONOMOUS_STOP=13, SFX_OBSTACLE_DETECTED=14,
   SFX_OBSTACLE_CLEARED=15, SFX_NAVIGATION_COMPLETE=16,
@@ -950,7 +949,6 @@ static const uint16_t MUSIC_ROOT_FIRST_FILE=24;
 static const uint8_t MUSIC_TRACK_COUNT=10;
 static const uint16_t MUSIC_ROOT_LAST_FILE=MUSIC_ROOT_FIRST_FILE + MUSIC_TRACK_COUNT - 1;
 bool waterLowAudioWarningActive=false;
-bool userMusicPlaybackActive = false;
 bool victoryAudioPending=false;
 unsigned long victoryAudioDueAt=0;
 bool ledOutputEnabled = false;
@@ -960,20 +958,6 @@ LedEffectMode ledEffectMode = LED_EFFECT_OFF;
 unsigned long ledEffectStartedAt = 0;
 uint8_t selectedMusicTrack = 0;
 unsigned long ledControllerStartedAt = 0;
-bool idleGatorLedPulseActive = false;
-unsigned long idleGatorLedPulseStartedAt = 0;
-static const unsigned long IDLE_GATOR_LED_PULSE_MS = 120UL;
-bool readyAnnouncementPending = false;
-unsigned long startupAnnouncementAt = 0;
-unsigned long idleSoundStartedAt = 0;
-unsigned long idleSoundIntervalMs = 0;
-unsigned long lastPersonalitySoundAt = 0;
-bool wasRobotMoving = false;
-bool wasAutonomousIrrigating = false;
-static const unsigned long IDLE_SOUND_MIN_INTERVAL_MS = 15000UL;
-static const unsigned long IDLE_SOUND_MAX_INTERVAL_MS = 120000UL;
-static const unsigned long MOVEMENT_SOUND_COOLDOWN_MS = 45000UL;
-static const unsigned long IRRIGATION_CHATTER_INTERVAL_MS = 75000UL;
 float batteryVoltage = 0.0f;
 bool batteryVoltageValid = false;
 unsigned long lastBatteryRead = 0;
@@ -1001,8 +985,6 @@ unsigned long lastBatteryWarningAt = 0;
 bool obstacleWasDetected = false;
 unsigned long lastObstacleAlertAt = 0;
 static const unsigned long OBSTACLE_AUDIO_COOLDOWN_MS = 10000;
-static const unsigned long WARNING_AUDIO_PRIORITY_MS = 8000;
-unsigned long warningAudioPriorityUntil = 0;
 
 void publishBleControlAck(const String& commandId, const char* status,
                           const char* code, const char* message) {
@@ -1597,17 +1579,8 @@ bool setAudioVolume(int requestedVolume) {
 
 void playAudioTrack(uint16_t trackNumber) {
   if (!audioAvailable || trackNumber == 0) return;
-  // Idle/personality clips must never take ownership away from a selected song.
-  if ((userMusicPlaybackActive || selectedMusicTrack != 0) &&
-      trackNumber >= SFX_IDLE_1 && trackNumber <= SFX_IDLE_3) return;
-  const bool isWarning = (trackNumber == SFX_OBSTACLE_DETECTED || trackNumber == SFX_WATER_LOW || trackNumber == SFX_BATTERY_LOW || trackNumber == SFX_SYSTEM_ERROR || trackNumber == SFX_EMERGENCY_STOP);
-  const unsigned long now = millis();
-
-  // Warnings can interrupt ordinary announcements. Briefly suppress routine
-  // announcements afterward so they cannot immediately overwrite the warning.
-  if (!isWarning && (int32_t)(warningAudioPriorityUntil - now) > 0) return;
-  if (isWarning) warningAudioPriorityUntil = now + WARNING_AUDIO_PRIORITY_MS;
-
+  // Audio playback is intentionally ungated for now; no idle scheduler or
+  // announcement-priority window can suppress a requested sound.
   audioPlayer.play(trackNumber); // All effect and music files are stored in the SD-card root.
 }
 
@@ -1708,7 +1681,6 @@ bool setMusicTrack(int track) {
   if (track < 0 || track > MUSIC_TRACK_COUNT) return false;
   if (track > 0 && !audioAvailable) return false;
   selectedMusicTrack = (uint8_t)track;
-  userMusicPlaybackActive = track > 0;
   if (track == 0) {
     // No Music is a silent stop command. Never replace a stopped song with an SFX.
     if (audioAvailable) audioPlayer.stop();
@@ -1717,15 +1689,9 @@ bool setMusicTrack(int track) {
   if (!audioAvailable) return false;
 
   // App music IDs 1-10 map to root files 0024-0033.
-  // Startup is 0001; idle clips are 0008-0010; other effects occupy 0002-0022.
+  // Startup is 0001; files 0008-0010 remain reserved and unused.
   playAudioTrack((uint16_t)(MUSIC_ROOT_FIRST_FILE + track - 1));
   return true;
-}
-
-void requestIdleGatorLedPulse() {
-  // LEDs are reserved exclusively for the baby-alligator idle sound.
-  idleGatorLedPulseActive = true;
-  idleGatorLedPulseStartedAt = millis();
 }
 
 void serviceConnectionAudioEvents() {
@@ -1745,81 +1711,6 @@ void serviceWaterLevelAudioWarning() {
 void serviceVictoryAudio() {
   if (victoryAudioPending && (int32_t)(millis()-victoryAudioDueAt)>=0) {
     victoryAudioPending=false; playAudioTrack(SFX_VICTORY);
-  }
-}
-
-void serviceAudioAnnouncements() {
-  const unsigned long now = millis();
-
-  // A user-selected song owns the audio channel, including over delayed
-  // startup/readiness and idle/personality announcements.
-  if (userMusicPlaybackActive || selectedMusicTrack != 0) {
-    idleSoundStartedAt = 0;
-    idleSoundIntervalMs = 0;
-    readyAnnouncementPending = false; // Suppress, rather than defer, the one-time ready cue.
-    return;
-  }
-
-  // Give the startup cue time to finish before announcing readiness.
-  if (readyAnnouncementPending && now - startupAnnouncementAt >= 6000UL &&
-      (int32_t)(warningAudioPriorityUntil - now) <= 0) {
-    readyAnnouncementPending = false;
-    playAudioTrack(SFX_READY);
-    Serial.println(">> [AUDIO] Ready announcement triggered.");
-  }
-
-  const bool moving = !irrigationSequenceActive &&
-      (manualMotorDir == CMD_CW || manualMotorDir == CMD_CCW ||
-       (currentMode == MODE_AUTONOMOUS && activeAutonomousMode != AUTO_NONE));
-  const bool irrigatingAutonomously =
-      currentMode == MODE_AUTONOMOUS && irrigationSequenceActive;
-
-  if (moving && !wasRobotMoving &&
-      now - lastPersonalitySoundAt >= MOVEMENT_SOUND_COOLDOWN_MS) {
-    playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
-    lastPersonalitySoundAt = now;
-  }
-  wasRobotMoving = moving;
-
-  if (irrigatingAutonomously && !wasAutonomousIrrigating) {
-    playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
-    lastPersonalitySoundAt = now;
-  } else if (irrigatingAutonomously &&
-             now - lastPersonalitySoundAt >= IRRIGATION_CHATTER_INTERVAL_MS) {
-    playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
-    lastPersonalitySoundAt = now;
-  }
-  wasAutonomousIrrigating = irrigatingAutonomously;
-
-  const bool idle = currentMode == MODE_MANUAL && !irrigationSequenceActive &&
-      manualMotorDir != CMD_CW && manualMotorDir != CMD_CCW &&
-      !pumpState && !nozzleSweepActive && !manualTerrainModeActive &&
-      !emergencyStopLatched;
-  if (!idle) {
-    idleSoundStartedAt = 0;
-    idleSoundIntervalMs = 0;
-  } else {
-    // Choose a fresh idle interval each time the robot settles into idle and
-    // after every quip. Arduino-ESP32 random() is backed by the ESP32 RNG.
-    if (idleSoundStartedAt == 0) {
-      idleSoundStartedAt = now;
-      idleSoundIntervalMs = (unsigned long)random(
-        (long)IDLE_SOUND_MIN_INTERVAL_MS,
-        (long)IDLE_SOUND_MAX_INTERVAL_MS + 1L
-      );
-    }
-
-    if (idleSoundIntervalMs > 0 &&
-        now - idleSoundStartedAt >= idleSoundIntervalMs) {
-      playAudioTrack((uint16_t)random(SFX_IDLE_1, SFX_IDLE_3 + 1));
-      requestIdleGatorLedPulse(); // One brief flash synchronized with the baby-gator squeak.
-      lastPersonalitySoundAt = now;
-      idleSoundStartedAt = now;
-      idleSoundIntervalMs = (unsigned long)random(
-        (long)IDLE_SOUND_MIN_INTERVAL_MS,
-        (long)IDLE_SOUND_MAX_INTERVAL_MS + 1L
-      );
-    }
   }
 }
 
@@ -1844,16 +1735,8 @@ void serviceLedIndications() {
     return;
   }
 
-  // No connection/status/warning blink patterns. The only automatic LED
-  // indication is a short pulse requested by the baby-alligator idle sound.
-
-  if (idleGatorLedPulseActive) {
-    if (now - idleGatorLedPulseStartedAt < IDLE_GATOR_LED_PULSE_MS) {
-      setLedOutput(true);
-      return;
-    }
-    idleGatorLedPulseActive = false;
-  }
+  // No automatic idle/personality LED pulses. LEDs are controlled only by
+  // explicit app effects or the existing hardware output defaults.
   setLedOutput(false);
 }
 
@@ -3412,8 +3295,6 @@ void setup() {
   setLedOutput(false);
   printMenu();
   playAudioTrack(1); // 0001.mp3 — startup sound is always the first root file.
-  startupAnnouncementAt = millis();
-  readyAnnouncementPending = audioAvailable;
 
   Serial.println();
   Serial.println("==============================================");
@@ -3443,7 +3324,6 @@ void loop() {
     }
   }
   updateWaterLevelSensor();
-  serviceAudioAnnouncements();
   serviceConnectionAudioEvents();
   serviceWaterLevelAudioWarning();
   serviceVictoryAudio();
