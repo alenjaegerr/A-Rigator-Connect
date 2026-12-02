@@ -27,7 +27,6 @@
 RobotMqttConfig mqttConfig;
 RobotMqttManager mqttManager;
 bool mqttConfigured = false;
-bool remoteMqttStartupAttempted = false;
 // BLE manual actions persist until stop or BLE disconnect. Remote manual control
 // uses a short session lease because the ESP32's broker connection can outlive the phone.
 // Tolerate brief Wi-Fi/MQTT interruptions while keeping a bounded no-heartbeat failsafe.
@@ -2938,7 +2937,6 @@ void setup() {
       Serial.println(">> BLE startup failed; local serial control remains available.");
     WiFi.mode(WIFI_OFF);
     mqttConfigured = false;
-    remoteMqttStartupAttempted = false;
     connectionState = CONN_LOCAL_ACTIVE;
   } else {
     mqttConfigured = false;
@@ -3000,7 +2998,6 @@ void loop() {
 
       if (!bleStackActive && !mqttConfigured) {
         mqttConfigured = mqttManager.begin(mqttConfig);
-        remoteMqttStartupAttempted = mqttConfigured;
         if (!mqttConfigured) {
           connectionState = CONN_REMOTE_RECOVERY;
           Serial.println(">> [CONNECTION] MQTT client initialization failed; Remote Mode will remain selected.");
