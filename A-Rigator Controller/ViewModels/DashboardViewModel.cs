@@ -822,7 +822,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public async Task SelectConnectionModeAsync(RobotConnectionMode mode)
     {
-        if (PreferredConnectionMode == mode) return;
+        var reportedMode = _latestStatus?.ConnectionMode ?? RobotConnectionMode.Unknown;
+        if (PreferredConnectionMode == mode &&
+            (reportedMode == RobotConnectionMode.Unknown || reportedMode == mode))
+            return;
 
         Message = mode == RobotConnectionMode.BLE
             ? "Switching A-Rigator to Local Mode over Remote IoT..."
