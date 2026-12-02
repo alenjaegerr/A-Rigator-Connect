@@ -30,6 +30,10 @@
                 <Label Text="Songs use microSD root files 0024–0033. Robot sounds stay in 0001–0023."
                        FontSize="11"
                        TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                <Label Text="{Binding MusicPlaybackStatus}"
+                       FontSize="11"
+                       FontAttributes="Bold"
+                       TextColor="{AppThemeBinding Light=#176B45, Dark=#8ED6AC}" />
             </VerticalStackLayout>
             <VerticalStackLayout Spacing="4">
                 <Label Text="LED behavior" FontAttributes="Bold" />
