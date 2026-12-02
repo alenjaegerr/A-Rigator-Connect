@@ -1300,6 +1300,8 @@ bool performFactoryReset() {
   const bool wifiCleared = wifiCredentialStore.clear();
   const bool modeCleared = connectionModeStore.clear();
   const bool hardwareConfigCleared = robotHardwarePreferences.clear();
+  if (!memoryRecoveryStorageReady)
+    memoryRecoveryStorageReady = memoryRecoveryPreferences.begin("arigator_rec", false);
   const bool recoveryStateCleared = memoryRecoveryStorageReady && memoryRecoveryPreferences.clear();
   if (!wifiCleared || !modeCleared || !hardwareConfigCleared || !recoveryStateCleared) {
     Serial.printf(">> [FACTORY RESET] FAILED (Wi-Fi store: %s, mode store: %s, hardware config: %s, recovery state: %s). Do not power off; retry after checking storage.\n",
