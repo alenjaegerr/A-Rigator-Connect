@@ -60,7 +60,6 @@ namespace A_Rigator_Controller
             builder.Services.AddSingleton<DashboardViewModel>();
             builder.Services.AddTransient<PairingViewModel>();
             builder.Services.AddTransient<IrrigationProfilesViewModel>();
-            builder.Services.AddTransient<RemoteWifiSetupViewModel>();
             builder.Services.AddTransient<AccountViewModel>();
 
             builder.Services.AddTransient<MainPage>();
@@ -71,7 +70,6 @@ namespace A_Rigator_Controller
             builder.Services.AddTransient<TerrainModePage>();
             builder.Services.AddTransient<IrrigationProfilesPage>();
             builder.Services.AddTransient<PairingPage>();
-            builder.Services.AddTransient<RemoteWifiSetupPage>();
             builder.Services.AddTransient<AccountPage>();
             builder.Services.AddTransient<SettingsPage>();
             builder.Services.AddSingleton<AppShell>();
