@@ -1805,7 +1805,6 @@ void triggerEmergencyStop(const char* source) {
   setLedOutput(false);
   if (audioAvailable) audioPlayer.stop();
   selectedMusicTrack = 0;
-   userMusicPlaybackActive = false;
   playAudioTrack(SFX_EMERGENCY_STOP);
   Serial.printf(">> [EMERGENCY STOP] Latched by %s. Explicit reset required.\n", source);
 }
