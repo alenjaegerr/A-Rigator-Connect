@@ -88,7 +88,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         StartAutonomousCommand = new Command(async () => await StartAutonomousAsync(), () => CanStartAutonomous);
         StopAutonomousCommand = new Command(async () => await StopAutonomousAsync(), () => CanStopAutonomous);
         StartPathwayCommand = new Command(async () => await StartPathwayAsync(), () => CanStartAutonomous);
-        StopPathwayCommand = new Command(async () => await StopPathwayAsync(), () => CanStopAutonomous);
+        StopPathwayCommand = new Command(async () => await StopPathwayAsync(), () => CanStopPathway);
         StartTerrainCommand = new Command(async () => await StartTerrainAsync(), () => CanStartAutonomous);
         TerrainBiasLeftCommand = new Command(async () => await SetTerrainBiasAsync(RobotControlCommand.TerrainBiasLeft), () => CanAdjustTerrainBias);
         TerrainBiasRightCommand = new Command(async () => await SetTerrainBiasAsync(RobotControlCommand.TerrainBiasRight), () => CanAdjustTerrainBias);
@@ -126,6 +126,24 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public string SelectedIrrigationProfileSummary => _irrigationProfileService.SelectedProfile is { } profile
         ? $"{profile.Name} · L {profile.LeftDurationSeconds}s / B {profile.BackDurationSeconds}s / R {profile.RightDurationSeconds}s · {profile.RepeatCount} pass(es)"
         : "No irrigation profile selected";
+
+    public string SelectedIrrigationProfileSequenceSummary
+    {
+        get
+        {
+            var profile = _irrigationProfileService.SelectedProfile;
+            if (profile is null) return "Create or select an irrigation profile before starting Pathway Mode.";
+
+            var phases = new List<string>();
+            if (profile.LeftDurationSeconds > 0) phases.Add($"Left {profile.LeftDurationSeconds}s");
+            if (profile.BackDurationSeconds > 0) phases.Add($"Back {profile.BackDurationSeconds}s");
+            if (profile.RightDurationSeconds > 0) phases.Add($"Right {profile.RightDurationSeconds}s");
+
+            return phases.Count == 0
+                ? "The selected profile has no active watering direction."
+                : $"At each irrigation marker: {string.Join(" → ", phases)} · {profile.RepeatCount} pass(es)";
+        }
+    }
 
     public string RobotName => "A-Rigator";
 
@@ -468,6 +486,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool IsTerrainModeActive => string.Equals(_latestStatus?.AutonomousMode, "TERRAIN", StringComparison.OrdinalIgnoreCase);
 
+    public bool IsPathwayModeActive => string.Equals(_latestStatus?.AutonomousMode, "PATHWAY", StringComparison.OrdinalIgnoreCase);
+
+    public bool CanStopPathway => CanControl && IsAutonomous && IsPathwayModeActive;
+
     public bool CanAdjustTerrainBias => CanControl && IsAutonomous && IsTerrainModeActive;
 
     public bool CanTerrainIrrigationControl => CanControl && IsAutonomous && IsTerrainModeActive;
@@ -686,7 +708,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     private async Task StopPathwayAsync()
     {
-        if (!CanStopAutonomous) return;
+        if (!CanStopPathway) return;
         Message = "Stopping Pathway Mode...";
         await SendCommandAsync(RobotControlCommand.PathwayStop, CancellationToken.None);
         await StopExperienceOutputsAsync();
@@ -1135,6 +1157,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         {
             OnPropertyChanged(nameof(SelectedIrrigationProfile));
             OnPropertyChanged(nameof(SelectedIrrigationProfileSummary));
+            OnPropertyChanged(nameof(SelectedIrrigationProfileSequenceSummary));
             Message = "Profile selection saved for the next autonomous irrigation run.";
         });
     }
@@ -1394,6 +1417,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CanStartAutonomous));
         OnPropertyChanged(nameof(CanStopAutonomous));
         OnPropertyChanged(nameof(IsTerrainModeActive));
+        OnPropertyChanged(nameof(IsPathwayModeActive));
+        OnPropertyChanged(nameof(CanStopPathway));
         OnPropertyChanged(nameof(CanAdjustTerrainBias));
         OnPropertyChanged(nameof(CanTerrainIrrigationControl));
         OnPropertyChanged(nameof(CanStartPartyMode));
