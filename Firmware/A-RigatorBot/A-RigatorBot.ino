@@ -1,6 +1,7 @@
 #include <Wire.h>
 #include <ArduinoJson.h>
 #include <time.h>
+#include <esp_heap_caps.h>
 #include <sys/time.h>
 #include <Preferences.h>
 #include <math.h>
@@ -502,6 +503,69 @@ class WifiScanCommandCallbacks : public BLECharacteristicCallbacks {
     characteristic->setValue("ERROR:COMMAND");
   }
 };
+
+void logRadioMemory(const char* stage) {
+  const size_t freeInternal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  const size_t largestInternal = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  Serial.printf(
+    ">> [RADIO TEST][MEM] %s | free=%u B | internal=%u B | largest_internal_block=%u B | min_free=%u B | BLE=%s | WiFi=%s | MQTT=%s\n",
+    stage,
+    ESP.getFreeHeap(),
+    freeInternal,
+    largestInternal,
+    ESP.getMinFreeHeap(),
+    bleStackActive ? "ON" : "OFF",
+    WiFi.status() == WL_CONNECTED ? "CONNECTED" : (WiFi.getMode() == WIFI_OFF ? "OFF" : "DISCONNECTED"),
+    mqttManager.connected() ? "CONNECTED" : "DISCONNECTED"
+  );
+}
+
+// Diagnostic-only radio controls. Run these from Serial Monitor with the robot
+// stopped and in Remote Mode; they do not change the selected operating mode.
+void setBleDiagnosticState(bool enabled) {
+  if (enabled) {
+    if (bleStackActive) {
+      Serial.println(">> [RADIO TEST] BLE is already initialized.");
+      logRadioMemory("BLE already ON");
+      return;
+    }
+    const bool started = startBleDiscovery();
+    Serial.printf(">> [RADIO TEST] BLE start: %s\n", started ? "OK" : "FAILED");
+    logRadioMemory("after BLE ON");
+    return;
+  }
+
+  if (!bleStackActive) {
+    Serial.println(">> [RADIO TEST] BLE is already deinitialized.");
+    logRadioMemory("BLE already OFF");
+    return;
+  }
+
+  // This diagnostic command intentionally disconnects any BLE central.
+  Serial.println(">> [RADIO TEST] Deinitializing BLE and releasing controller memory...");
+  BLEDevice::deinit(true);
+  bleStackActive = false;
+  bleServer = nullptr;
+  bleProvisioningService = nullptr;
+  bleControlService = nullptr;
+  bleControlCommandCharacteristic = nullptr;
+  bleControlAckCharacteristic = nullptr;
+  bleControlTelemetryCharacteristic = nullptr;
+  bleDiscoveryCharacteristic = nullptr;
+  bleWifiScanCharacteristic = nullptr;
+  bleWifiCredentialCharacteristic = nullptr;
+  bleWifiStatusCharacteristic = nullptr;
+  bleWifiConfigCharacteristic = nullptr;
+  bleHardwareIdCharacteristic = nullptr;
+  bleWifiScanRequested = false;
+  bleWifiScanRunning = false;
+  bleWifiConnectRequested = false;
+  bleControlCommandPending = false;
+  pendingBleControlCommand = "";
+  bleCredentialHexBuffer = "";
+  bleCredentialExpectedHexLength = -1;
+  logRadioMemory("after BLE OFF");
+}
 
 bool startBleDiscovery() {
   if (bleStackActive) return true;
@@ -2542,6 +2606,8 @@ void printMenu() {
   Serial.println("  AUDIO VOL 0-30            : Set DFPlayer volume");
   Serial.println("  AUDIO STOP                : Stop audio playback");
   Serial.println("  AUDIO STATUS              : Show audio module status");
+  Serial.println("  MEM                       : Print radio/heap snapshot");
+  Serial.println("  BLE OFF / BLE ON          : Diagnostic BLE memory A/B test (Remote Mode only)");
   Serial.println("  L 5 : Left sweep, 5 sec   |  R 5 : Right sweep, 5 sec");
   Serial.println("  B 5 : Back sweep, 5 sec   |  D 5 : Both sides, 5 sec each");
   Serial.println("  F 5 2 : Full sweep, 5 sec each, repeat twice");
@@ -2552,6 +2618,27 @@ void printMenu() {
 void executeSerialLine(String line) {
   line.trim();
   line.toUpperCase();
+
+  if (line == "MEM" || line == "MEMORY") {
+    logRadioMemory("manual snapshot");
+    return;
+  }
+  if (line == "BLE OFF") {
+    if (operatingMode != ROBOT_MODE_REMOTE || WiFi.status() != WL_CONNECTED) {
+      Serial.println(">> [RADIO TEST] Select Remote Mode and wait for Wi-Fi before BLE OFF.");
+      return;
+    }
+    setBleDiagnosticState(false);
+    return;
+  }
+  if (line == "BLE ON") {
+    if (operatingMode != ROBOT_MODE_REMOTE || WiFi.status() != WL_CONNECTED) {
+      Serial.println(">> [RADIO TEST] Select Remote Mode and wait for Wi-Fi before BLE ON.");
+      return;
+    }
+    setBleDiagnosticState(true);
+    return;
+  }
   if (factoryResetConfirmationPending) {
     if (millis() - factoryResetConfirmationAt > FACTORY_RESET_CONFIRM_TIMEOUT_MS) {
       factoryResetConfirmationPending = false;
@@ -2925,6 +3012,7 @@ void setup() {
   Serial.printf(" Motor shield    : %s\n", motorShieldInitialized ? "READY" : "UNAVAILABLE");
   Serial.printf(" Audio           : %s\n", audioAvailable ? "READY" : "UNAVAILABLE");
   Serial.println(">> [POWER] Startup sequence complete; robot remains stopped.");
+  logRadioMemory("startup complete");
   Serial.println("==============================================");
   ledControllerStartedAt = millis();
 }
