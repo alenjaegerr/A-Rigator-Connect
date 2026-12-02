@@ -846,18 +846,30 @@ bool saveRobotHardwareConfiguration(
   int nozzleLeft, int nozzleRight) {
   if (!isRobotHardwareConfigurationValid(steerLeft, steerCenter, steerRight,
       nozzleMin, nozzleCenter, nozzleMax, nozzleLeft, nozzleRight)) return false;
+  // Persist every field before changing the live configuration. Preferences::putInt
+  // returns the number of bytes written; do not report success on a partial NVS write.
+  const bool saved =
+      robotHardwarePreferences.putInt("st_left", steerLeft) == sizeof(int) &&
+      robotHardwarePreferences.putInt("st_center", steerCenter) == sizeof(int) &&
+      robotHardwarePreferences.putInt("st_right", steerRight) == sizeof(int) &&
+      robotHardwarePreferences.putInt("nz_min", nozzleMin) == sizeof(int) &&
+      robotHardwarePreferences.putInt("nz_center", nozzleCenter) == sizeof(int) &&
+      robotHardwarePreferences.putInt("nz_max", nozzleMax) == sizeof(int) &&
+      robotHardwarePreferences.putInt("nz_left", nozzleLeft) == sizeof(int) &&
+      robotHardwarePreferences.putInt("nz_right", nozzleRight) == sizeof(int) &&
+      robotHardwarePreferences.putInt("cfg_ver", 2) == sizeof(int);
+  if (!saved) {
+    Serial.println(">> [CONFIG] Hardware calibration could not be fully persisted; live values were not changed.");
+    return false;
+  }
+
   steeringLeftAngle = steerLeft; steeringCenterAngle = steerCenter; steeringRightAngle = steerRight;
   nozzleMinimumAngle = nozzleMin; nozzleCenterAngle = nozzleCenter; nozzleMaximumAngle = nozzleMax;
   nozzleLeftSectorMaximumAngle = nozzleLeft; nozzleRightSectorMinimumAngle = nozzleRight;
-  robotHardwarePreferences.putInt("st_left", steeringLeftAngle);
-  robotHardwarePreferences.putInt("st_center", steeringCenterAngle);
-  robotHardwarePreferences.putInt("st_right", steeringRightAngle);
-  robotHardwarePreferences.putInt("nz_min", nozzleMinimumAngle);
-  robotHardwarePreferences.putInt("nz_center", nozzleCenterAngle);
-  robotHardwarePreferences.putInt("nz_max", nozzleMaximumAngle);
-  robotHardwarePreferences.putInt("nz_left", nozzleLeftSectorMaximumAngle);
-  robotHardwarePreferences.putInt("nz_right", nozzleRightSectorMinimumAngle);
-  robotHardwarePreferences.putInt("cfg_ver", 2);
+  Serial.printf(">> [CONFIG] Servo calibration saved | steering %d/%d/%d | nozzle %d/%d/%d | sectors %d/%d\n",
+    steeringLeftAngle, steeringCenterAngle, steeringRightAngle,
+    nozzleMinimumAngle, nozzleCenterAngle, nozzleMaximumAngle,
+    nozzleLeftSectorMaximumAngle, nozzleRightSectorMinimumAngle);
   return true;
 }
 
@@ -1868,13 +1880,13 @@ void startManualNozzleSweep(int minimumAngle, int maximumAngle, const char* acti
 }
 
 void handleLeftNozzleSweep() {
-  startManualNozzleSweep(NOZZLE_MIN_SWEEP, 75, "nozzle_left_sweep_started");
+  startManualNozzleSweep(NOZZLE_MIN_SWEEP, NOZZLE_LEFT_SECTOR_MAX, "nozzle_left_sweep_started");
 }
 void handleBackNozzleSweep() {
-  startManualNozzleSweep(75, 105, "nozzle_back_sweep_started");
+  startManualNozzleSweep(NOZZLE_LEFT_SECTOR_MAX, NOZZLE_RIGHT_SECTOR_MIN, "nozzle_back_sweep_started");
 }
 void handleRightNozzleSweep() {
-  startManualNozzleSweep(105, NOZZLE_MAX_SWEEP, "nozzle_right_sweep_started");
+  startManualNozzleSweep(NOZZLE_RIGHT_SECTOR_MIN, NOZZLE_MAX_SWEEP, "nozzle_right_sweep_started");
 }
 void handleFullNozzleSweep() {
   startManualNozzleSweep(NOZZLE_MIN_SWEEP, NOZZLE_MAX_SWEEP, "nozzle_full_sweep_started");
