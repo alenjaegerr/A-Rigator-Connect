@@ -18,7 +18,8 @@
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=White, Dark=#1C2820}" Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" StrokeShape="RoundRectangle 18">
                 <VerticalStackLayout Spacing="10">
                     <Label Text="PARTY MUSIC LIBRARY" FontSize="12" FontAttributes="Bold" TextColor="#2879A8" />
-                    <Label Text="Choose a named song, or let A-Rigator pick one at random. Music files stay in the SD card root (0024-0033)." FontSize="13" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Label Text="Choose a song, or let A-Rigator make one random pick. Music files stay in the SD card root (0024-0033)." FontSize="13" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Label Text="{Binding MusicPlaybackStatus}" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#176B45, Dark=#8ED6AC}" />
                     <Picker Title="Select a song"
                             ItemsSource="{Binding MusicTrackOptionsList}"
                             SelectedIndex="{Binding SelectedMusicTrackIndex}" />
@@ -34,9 +35,9 @@
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=#1C2820, Dark=#1C2820}" Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" StrokeShape="RoundRectangle 18">
                 <VerticalStackLayout Spacing="10">
                     <Label Text="RANDOM PARTY PICKER" FontSize="12" FontAttributes="Bold" TextColor="#8ED6AC" />
-                    <Label Text="The sequence starts with a short LED flash introduction, chooses a random song, then switches to pulsing lights while the music plays. Use the LED Effect selector above for manual playback." FontSize="13" TextColor="#B3C3B9" />
-                    <Button Text="🎲 START RANDOM PARTY SEQUENCE" Command="{Binding StartRandomPartyCommand}" IsEnabled="{Binding CanStartPartyMode}" MinimumHeightRequest="54" BackgroundColor="#2879A8" TextColor="White" />
-                    <Button Text="STOP PARTY" Command="{Binding StopPartyCommand}" IsEnabled="{Binding IsConnected}" MinimumHeightRequest="50" BackgroundColor="#A23A32" TextColor="White" />
+                    <Label Text="A-Rigator flashes the LEDs for 1.2 seconds, plays one randomly selected song, then pulses the LEDs. STOP PARTY cancels the introduction or stops playback." FontSize="13" TextColor="#B3C3B9" />
+                    <Button Text="🎲 START RANDOM PARTY PICK" Command="{Binding StartRandomPartyCommand}" IsEnabled="{Binding CanStartPartyMode}" MinimumHeightRequest="54" BackgroundColor="#2879A8" TextColor="White" />
+                    <Button Text="STOP PARTY / CANCEL PICK" Command="{Binding StopPartyCommand}" IsEnabled="{Binding IsConnected}" MinimumHeightRequest="50" BackgroundColor="#A23A32" TextColor="White" />
                     <Label Text="{Binding Message}" FontSize="12" TextColor="#B3C3B9" />
                 </VerticalStackLayout>
             </Border>
