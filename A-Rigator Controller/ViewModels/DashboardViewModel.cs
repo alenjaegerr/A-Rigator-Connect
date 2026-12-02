@@ -818,12 +818,12 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (PreferredConnectionMode == mode) return;
 
         Message = mode == RobotConnectionMode.BLE
-            ? "Switching A-Rigator to Local Mode over Bluetooth..."
+            ? "Switching A-Rigator to Local Mode over Remote IoT..."
             : "Switching A-Rigator to Remote Mode over Bluetooth...";
         try
         {
-            // Ask the robot to change its own radio/operating mode before changing
-            // the app's selected transport. BLE stays connected in both modes.
+            // The communication manager sends the switch request over the
+            // currently active transport, then reconnects through the destination.
             await _communicationService.SwitchConnectionModeAsync(mode);
         }
         catch (Exception ex)
