@@ -36,7 +36,6 @@
                 </VerticalStackLayout>
             </Border>
 
-            <views:ExperienceSettingsView />
 
             <Border Padding="14" BackgroundColor="{AppThemeBinding Light=#FFF3DA, Dark=#342B1B}" Stroke="{AppThemeBinding Light=#E8C16D, Dark=#80652F}" StrokeShape="RoundRectangle 14">
                 <VerticalStackLayout Spacing="5">
