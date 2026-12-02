@@ -54,6 +54,11 @@ public partial class PairingPage : ContentPage
         ((PairingViewModel)BindingContext).StartNewPairingFlow(isRemoteSetup);
     }
 
+    public void ResetToFirstTimeOnboarding()
+    {
+        ((PairingViewModel)BindingContext).ResetToFirstTimeOnboarding();
+    }
+
     public Task BeginDiscoveryFlowAsync(bool isRemoteSetup)
     {
         return ((PairingViewModel)BindingContext).BeginDiscoveryFlowAsync(isRemoteSetup);
