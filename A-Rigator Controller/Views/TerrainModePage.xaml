@@ -29,7 +29,7 @@
                         <Label Grid.Column="6" Text="CENTER" FontAttributes="Bold" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
                     </Grid>
                     <Label Text="Expanded steering travel: 15° left, 90° center and 165° right. Direction bias offsets the sweep by 10° while clamping to these limits. Verify linkage clearance with the drive wheels raised before operation." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
-                    <Label Text="Terrain v1 is movement-only. It does not trigger irrigation zones; the saved profile is used by Pathway Mode." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Label Text="Terrain does not automatically trigger irrigation-profile zones. Operator-controlled pump and nozzle controls remain available while Terrain Mode is active; saved irrigation profiles are used by Pathway Mode." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -43,7 +43,7 @@
                         <Button Grid.Column="1" Text="NEUTRAL" Command="{Binding TerrainBiasCenterCommand}" IsEnabled="{Binding CanAdjustTerrainBias}" MinimumHeightRequest="52" BackgroundColor="#52615A" TextColor="White" />
                         <Button Grid.Column="2" Text="BIAS RIGHT" Command="{Binding TerrainBiasRightCommand}" IsEnabled="{Binding CanAdjustTerrainBias}" MinimumHeightRequest="52" BackgroundColor="#2879A8" TextColor="White" />
                     </Grid>
-                    <Label Text="{Binding TerrainBiasStatus, StringFormat='Current requested bias: {0}'}" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#2879A8, Dark=#8CC7E8}" />
+                    <Label Text="{Binding TerrainBiasDisplayText}" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#2879A8, Dark=#8CC7E8}" />
                     <Button Text="STOP TERRAIN MODE" Command="{Binding StopTerrainCommand}" IsEnabled="{Binding CanStopTerrain}" MinimumHeightRequest="54" BackgroundColor="#A23A32" TextColor="White" />
                     <Label Text="{Binding ModeStatus}" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
                     <Label Text="{Binding Message}" FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
