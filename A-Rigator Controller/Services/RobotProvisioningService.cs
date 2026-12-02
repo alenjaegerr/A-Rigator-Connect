@@ -446,6 +446,10 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
 
                     var status = root.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null;
                     var message = root.TryGetProperty("message", out var messageElement) ? messageElement.GetString() : null;
+                    var acceptsTransition = wireCommand is "factory_reset" or "switch_local" or "switch_remote";
+                    if (!string.Equals(status, "executed", StringComparison.OrdinalIgnoreCase) &&
+                        !(acceptsTransition && string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidOperationException(message ?? "A-Rigator rejected the Bluetooth command.");
                     if (string.Equals(wireCommand, "music_track", StringComparison.Ordinal))
                     {
                         var requestedTrack = commandDocument.RootElement.GetProperty("payload").GetProperty("track").GetInt32();
@@ -455,10 +459,6 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
                         if (acknowledgedTrack != requestedTrack || acknowledgedFile != expectedFile)
                             throw new InvalidOperationException($"Music handshake mismatch. App requested track {requestedTrack} (file {expectedFile:0000}.mp3), but A-Rigator confirmed track {acknowledgedTrack} (file {acknowledgedFile:0000}.mp3).");
                     }
-                    var acceptsTransition = wireCommand is "factory_reset" or "switch_local" or "switch_remote";
-                    if (!string.Equals(status, "executed", StringComparison.OrdinalIgnoreCase) &&
-                        !(acceptsTransition && string.Equals(status, "accepted", StringComparison.OrdinalIgnoreCase)))
-                        throw new InvalidOperationException(message ?? "A-Rigator rejected the Bluetooth command.");
 
                     if (isFactoryReset)
                     {
