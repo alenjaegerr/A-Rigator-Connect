@@ -1706,8 +1706,8 @@ bool setMusicTrack(int track) {
   }
   if (!audioAvailable) return false;
 
-  // App music IDs remain 1-10; their root files are 0024-0033.
-  // Files 0001-0023 are reserved exclusively for robot sound effects.
+  // App music IDs 1-10 map to root files 0023-0032.
+  // Startup is 0001; idle clips are 0008-0010; other effects occupy 0002-0022.
   playAudioTrack((uint16_t)(MUSIC_ROOT_FIRST_FILE + track - 1));
   return true;
 }
@@ -1911,6 +1911,7 @@ void triggerEmergencyStop(const char* source) {
   setLedOutput(false);
   if (audioAvailable) audioPlayer.stop();
   selectedMusicTrack = 0;
+   userMusicPlaybackActive = false;
   playAudioTrack(SFX_EMERGENCY_STOP);
   Serial.printf(">> [EMERGENCY STOP] Latched by %s. Explicit reset required.\n", source);
 }
