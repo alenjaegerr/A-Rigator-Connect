@@ -37,7 +37,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _partySequenceCancellation;
     private bool _isPartySequenceRunning;
     private string _terrainBiasStatus = "Not active";
-    private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "24K Magic — Bruno Mars · 0023.mp3", "Waltz No. 2 — Dmitri Shostakovich · 0024.mp3", "Waltz of the Flowers — Tchaikovsky · 0025.mp3", "Baby Shark Dance — PINKFONG · 0026.mp3", "Raining in Manila — Lola Amour · 0027.mp3", "Magtanim Ay Di Biro — Filipino Folk Song · 0028.mp3", "Basang-Basa Sa Ulan — Aegis · 0029.mp3", "Zen Garden Ambience — 30 Minutes · 0030.mp3", "Nighttime in a Philippine Rural Town · 0031.mp3", "It Will Rain — Bruno Mars · 0032.mp3" };
+    private double _audioVolume = 25;
+    private bool _audioVolumeDirty;
+    private bool _isSavingAudioVolume;
+    private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "24K Magic — Bruno Mars · 0024.mp3", "Waltz No. 2 — Dmitri Shostakovich · 0025.mp3", "Waltz of the Flowers — Tchaikovsky · 0026.mp3", "Baby Shark Dance — PINKFONG · 0027.mp3", "Raining in Manila — Lola Amour · 0028.mp3", "Magtanim Ay Di Biro — Filipino Folk Song · 0029.mp3", "Basang-Basa Sa Ulan — Aegis · 0030.mp3", "Zen Garden Ambience — 30 Minutes · 0031.mp3", "Nighttime in a Philippine Rural Town · 0032.mp3", "It Will Rain — Bruno Mars · 0033.mp3" };
     private static readonly IReadOnlyList<string> LedEffectOptions = new[] { "Off", "Solid", "Pulse", "Flash" };
     private readonly SemaphoreSlim _commandLock = new(1, 1);
     private readonly SemaphoreSlim _statusLock = new(1, 1);
@@ -113,6 +116,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         PlayPartyTrackCommand = new Command(async () => await PlaySelectedPartyTrackAsync(), () => CanPlaySelectedPartyTrack);
         StartRandomPartyCommand = new Command(async () => await StartRandomPartySequenceAsync(), () => CanStartPartyMode);
         StopPartyCommand = new Command(async () => await StopPartyModeAsync(), () => CanControl);
+        ApplyAudioVolumeCommand = new Command(async () => await ApplyAudioVolumeAsync(), () => CanApplyAudioVolume);
+        LoadAudioVolumeCommand = new Command(async () => await LoadAudioVolumeAsync(), () => CanControl);
         RetryConnectionCommand = new Command(() => ReconnectRequested?.Invoke(this, EventArgs.Empty), () => !IsConnected && !IsConnecting);
         SelectBleModeCommand = new Command(() => LocalModeSelectionRequested?.Invoke(this, EventArgs.Empty));
         SelectRemoteModeCommand = new Command(() => RemoteModeSelectionRequested?.Invoke(this, EventArgs.Empty));
@@ -531,6 +536,25 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public string TerrainBiasDisplayText => $"Current requested bias: {TerrainBiasStatus}";
 
+    public double AudioVolume
+    {
+        get => _audioVolume;
+        set
+        {
+            if (SetField(ref _audioVolume, Math.Clamp(value, 0, 30)))
+            {
+                _audioVolumeDirty = true;
+                OnPropertyChanged(nameof(AudioVolumeDisplay));
+                OnPropertyChanged(nameof(CanApplyAudioVolume));
+                (ApplyAudioVolumeCommand as Command)?.ChangeCanExecute();
+            }
+        }
+    }
+
+    public string AudioVolumeDisplay => $"{(int)Math.Round(AudioVolume)} / 30";
+    public string AudioVolumeStatus { get; private set; } = "Connect to A-Rigator to load its saved volume.";
+    public bool CanApplyAudioVolume => CanControl && !_isSavingAudioVolume;
+
     public bool CanPlaySelectedPartyTrack => CanStartPartyMode && SelectedMusicTrackIndex > 0;
 
     public bool CanStopPathway => CanControl && IsAutonomous && IsPathwayModeActive;
@@ -638,6 +662,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public ICommand PlayPartyTrackCommand { get; }
     public ICommand StartRandomPartyCommand { get; }
     public ICommand StopPartyCommand { get; }
+    public ICommand ApplyAudioVolumeCommand { get; }
+    public ICommand LoadAudioVolumeCommand { get; }
 
     public ICommand RetryConnectionCommand { get; }
 
@@ -680,6 +706,58 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         _pumpRequested = false;
         NotifyControlStateChanged();
         _ = StopOutputsAfterMonitoringAsync(cancellation, shouldStopManualOutputs);
+    }
+
+    private async Task LoadAudioVolumeAsync()
+    {
+        if (!CanControl) return;
+        try
+        {
+            var status = await _communicationService.GetStatusAsync();
+            if (status?.AudioVolume is int volume && volume is >= 0 and <= 30)
+            {
+                _audioVolume = volume;
+                _audioVolumeDirty = false;
+                OnPropertyChanged(nameof(AudioVolume));
+                OnPropertyChanged(nameof(AudioVolumeDisplay));
+                AudioVolumeStatus = $"Robot volume: {volume}/30";
+            }
+            else
+            {
+                AudioVolumeStatus = "Robot did not report its saved volume. Check the firmware version.";
+            }
+        }
+        catch (Exception ex)
+        {
+            AudioVolumeStatus = $"Couldn't read robot volume: {ex.Message}";
+        }
+        OnPropertyChanged(nameof(AudioVolumeStatus));
+    }
+
+    private async Task ApplyAudioVolumeAsync()
+    {
+        if (!CanApplyAudioVolume) return;
+        _isSavingAudioVolume = true;
+        OnPropertyChanged(nameof(CanApplyAudioVolume));
+        (ApplyAudioVolumeCommand as Command)?.ChangeCanExecute();
+        var volume = (int)Math.Round(AudioVolume);
+        try
+        {
+            await _communicationService.SetAudioVolumeAsync(volume);
+            _audioVolumeDirty = false;
+            AudioVolumeStatus = $"Volume saved on A-Rigator: {volume}/30";
+        }
+        catch (Exception ex)
+        {
+            AudioVolumeStatus = $"Couldn't save volume: {ex.Message}";
+        }
+        finally
+        {
+            _isSavingAudioVolume = false;
+            OnPropertyChanged(nameof(AudioVolumeStatus));
+            OnPropertyChanged(nameof(CanApplyAudioVolume));
+            (ApplyAudioVolumeCommand as Command)?.ChangeCanExecute();
+        }
     }
 
     private async Task StartAutonomousAsync()
@@ -1436,6 +1514,15 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             try
             {
                 _latestStatus = await _communicationService.GetStatusAsync(cancellationToken);
+                if (!_audioVolumeDirty && _latestStatus?.AudioVolume is int reportedVolume &&
+                    reportedVolume is >= 0 and <= 30)
+                {
+                    _audioVolume = reportedVolume;
+                    OnPropertyChanged(nameof(AudioVolume));
+                    OnPropertyChanged(nameof(AudioVolumeDisplay));
+                    AudioVolumeStatus = $"Robot volume: {reportedVolume}/30";
+                    OnPropertyChanged(nameof(AudioVolumeStatus));
+                }
                 ProcessRobotAlerts(_latestStatus);
                 UpdateSmoothedBatteryPercentage();
                 OnPropertyChanged(nameof(RobotStatus));
@@ -1608,6 +1695,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsAutonomous));
         OnPropertyChanged(nameof(CanStartAutonomous));
         OnPropertyChanged(nameof(CanStopAutonomous));
+        OnPropertyChanged(nameof(CanApplyAudioVolume));
+        (ApplyAudioVolumeCommand as Command)?.ChangeCanExecute();
         OnPropertyChanged(nameof(IsTerrainModeActive));
         OnPropertyChanged(nameof(IsPathwayModeActive));
         OnPropertyChanged(nameof(CanStopPathway));
