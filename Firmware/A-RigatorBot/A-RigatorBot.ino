@@ -1078,7 +1078,7 @@ void publishBleTelemetryIfDue() {
   if (operatingMode == ROBOT_MODE_LOCAL && bleControlTelemetryCharacteristic == nullptr) return;
   lastBleTelemetryAt = millis();
 
-  StaticJsonDocument<896> doc;
+  StaticJsonDocument<1536> doc;
   doc["firmwareVersion"] = ARIGATOR_FIRMWARE_VERSION;
   doc["operatingMode"] = operatingModeName();
   doc["connectionState"] = connectionStateName();
@@ -1095,7 +1095,8 @@ void publishBleTelemetryIfDue() {
   doc["pumpIsOn"] = pumpState;
   doc["batteryVoltage"] = batteryVoltageValid ? batteryVoltage : 0.0f;
   doc["batteryVoltageValid"] = batteryVoltageValid;
-  doc["controlsEnabled"] = controlsEnabled;
+  doc["controlsEnabled"] = controlsEnabled;  // Diagnostic only; command safety is enforced separately.
+  doc["emergencyStopLatched"] = emergencyStopLatched;
   const bool wifiConnected = WiFi.status() == WL_CONNECTED;
   doc["wifiConnected"] = wifiConnected;
   if (wifiConnected) {
@@ -1106,7 +1107,11 @@ void publishBleTelemetryIfDue() {
     doc["wifiIp"] = "";
   }
   doc["hostname"] = "A-Rigator";
-  doc["obstacleDistanceCm"] = getObstacleDistanceCM();
+  const float obstacleDistanceCm = getObstacleDistanceCM();
+  const bool obstacleEchoDetected = obstacleDistanceCm < 999.0f;
+  doc["obstacleDistanceCm"] = obstacleDistanceCm;
+  doc["obstacleEchoDetected"] = obstacleEchoDetected;
+  doc["obstacleDetected"] = obstacleEchoDetected && obstacleDistanceCm < OBSTACLE_STOP_CM;
   doc["waterSensorValid"] = waterSensorValid;
   doc["waterDistanceCm"] = nullptr;
   if (waterSensorValid) doc["waterDistanceCm"] = waterDistanceCm;
