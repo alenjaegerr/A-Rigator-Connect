@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Microsoft.Maui.Networking;
+using Microsoft.Maui.ApplicationModel;
 using A_Rigator_Controller.Models;
 using A_Rigator_Controller.Services;
 
@@ -20,6 +21,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private bool _loadingExperienceSettings;
     private int _selectedMusicTrackIndex;
     private string _selectedLedEffect = "Off";
+    private CancellationTokenSource? _partySequenceCancellation;
+    private bool _isPartySequenceRunning;
     private static readonly IReadOnlyList<string> MusicTrackOptions = new[] { "No Music", "Song 01", "Song 02", "Song 03", "Song 04", "Song 05", "Song 06", "Song 07", "Song 08", "Song 09", "Song 10" };
     private static readonly IReadOnlyList<string> LedEffectOptions = new[] { "Off", "Solid", "Pulse", "Flash" };
     private readonly SemaphoreSlim _commandLock = new(1, 1);
@@ -88,6 +91,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         TerrainBiasRightCommand = new Command(async () => await SetTerrainBiasAsync(RobotControlCommand.TerrainBiasRight), () => CanAdjustTerrainBias);
         TerrainBiasCenterCommand = new Command(async () => await SetTerrainBiasAsync(RobotControlCommand.TerrainBiasCenter), () => CanAdjustTerrainBias);
         StopTerrainCommand = new Command(async () => await StopTerrainAsync(), () => CanStopTerrain);
+        PlayPartyTrackCommand = new Command(async () => await PlaySelectedPartyTrackAsync(), () => CanStartPartyMode && SelectedMusicTrackIndex > 0);
+        StartRandomPartyCommand = new Command(async () => await StartRandomPartySequenceAsync(), () => CanStartPartyMode);
+        StopPartyCommand = new Command(async () => await StopPartyModeAsync(), () => CanControl);
         RetryConnectionCommand = new Command(() => ReconnectRequested?.Invoke(this, EventArgs.Empty), () => !IsConnected && !IsConnecting);
         SelectBleModeCommand = new Command(() => LocalModeSelectionRequested?.Invoke(this, EventArgs.Empty));
         SelectRemoteModeCommand = new Command(() => RemoteModeSelectionRequested?.Invoke(this, EventArgs.Empty));
@@ -463,6 +469,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool CanTerrainIrrigationControl => CanControl && IsAutonomous && IsTerrainModeActive;
 
+    public bool CanStartPartyMode => CanControl && !IsAutonomous && !_isManualTerrainModeActive && !_pumpRequested && _activeMotorCommand is null && !_isNozzleSweepActive;
+
+    public bool IsPartySequenceRunning => _isPartySequenceRunning;
+
     public IReadOnlyList<string> MusicTrackOptionsList => MusicTrackOptions;
     public IReadOnlyList<string> LedEffectOptionsList => LedEffectOptions;
 
@@ -550,6 +560,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public ICommand TerrainBiasRightCommand { get; }
     public ICommand TerrainBiasCenterCommand { get; }
     public ICommand StopTerrainCommand { get; }
+
+    public ICommand PlayPartyTrackCommand { get; }
+    public ICommand StartRandomPartyCommand { get; }
+    public ICommand StopPartyCommand { get; }
 
     public ICommand RetryConnectionCommand { get; }
 
@@ -1374,6 +1388,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsTerrainModeActive));
         OnPropertyChanged(nameof(CanAdjustTerrainBias));
         OnPropertyChanged(nameof(CanTerrainIrrigationControl));
+        OnPropertyChanged(nameof(CanStartPartyMode));
+        OnPropertyChanged(nameof(IsPartySequenceRunning));
         OnPropertyChanged(nameof(CanStopTerrain));
         OnPropertyChanged(nameof(CanManualControl));
         OnPropertyChanged(nameof(IsManualTerrainModeActive));
@@ -1413,7 +1429,84 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         (TerrainBiasRightCommand as Command)?.ChangeCanExecute();
         (TerrainBiasCenterCommand as Command)?.ChangeCanExecute();
         (StopTerrainCommand as Command)?.ChangeCanExecute();
+        (PlayPartyTrackCommand as Command)?.ChangeCanExecute();
+        (StartRandomPartyCommand as Command)?.ChangeCanExecute();
+        (StopPartyCommand as Command)?.ChangeCanExecute();
         (RetryConnectionCommand as Command)?.ChangeCanExecute();
+    }
+
+    private async Task PlaySelectedPartyTrackAsync()
+    {
+        if (!CanStartPartyMode || SelectedMusicTrackIndex is < 1 or > 10) return;
+        try
+        {
+            await _communicationService.SetMusicTrackAsync(SelectedMusicTrackIndex);
+            await _communicationService.SetLedEffectAsync(SelectedLedEffect);
+            Message = $"Party track {SelectedMusicTrackIndex:00} is playing.";
+        }
+        catch (Exception ex)
+        {
+            Message = $"Could not start party playback: {ex.Message}";
+        }
+    }
+
+    private async Task StartRandomPartySequenceAsync()
+    {
+        if (!CanStartPartyMode) return;
+        _partySequenceCancellation?.Cancel();
+        _partySequenceCancellation?.Dispose();
+        _partySequenceCancellation = new CancellationTokenSource();
+        var token = _partySequenceCancellation.Token;
+        var track = Random.Shared.Next(1, 11);
+        if (track == SelectedMusicTrackIndex)
+            track = (track % 10) + 1;
+
+        try
+        {
+            _isPartySequenceRunning = true;
+            NotifyControlStateChanged();
+            Message = "Party sequence: LED flash introduction...";
+            await _communicationService.SetLedEffectAsync("Flash");
+            await Task.Delay(1200, token);
+            token.ThrowIfCancellationRequested();
+
+            SelectedMusicTrackIndex = track;
+            await _communicationService.SetMusicTrackAsync(track);
+            await _communicationService.SetLedEffectAsync("Pulse");
+            Message = $"Party sequence running · Random track {track:00} · Pulsing LEDs";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Stop Party handles the hardware outputs after cancellation.
+        }
+        catch (Exception ex)
+        {
+            Message = $"Party sequence could not start: {ex.Message}";
+            await StopPartyModeAsync();
+        }
+        finally
+        {
+            _isPartySequenceRunning = false;
+            NotifyControlStateChanged();
+        }
+    }
+
+    private async Task StopPartyModeAsync()
+    {
+        _partySequenceCancellation?.Cancel();
+        if (!CanControl) return;
+        try
+        {
+            await _communicationService.SetMusicTrackAsync(0);
+            await _communicationService.SetLedEffectAsync("Off");
+            Message = "Party Mode stopped. Music and LEDs are off.";
+        }
+        catch (Exception ex)
+        {
+            Message = $"Party Mode stop command failed: {ex.Message}";
+        }
+        _isPartySequenceRunning = false;
+        NotifyControlStateChanged();
     }
 
     private async Task LoadExperienceSettingsAsync()
