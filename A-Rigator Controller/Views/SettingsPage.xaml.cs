@@ -40,45 +40,47 @@ public partial class SettingsPage : ContentPage
     private async void OnFactoryResetClicked(object sender, EventArgs e)
     {
         var firstConfirmation = await DisplayAlert(
-            "Factory reset A-Rigator?",
-            "This will stop the robot, erase its saved Wi-Fi network and operating mode, and restart it in Local setup mode.",
+            "Factory reset robot and app?",
+            "This will stop A-Rigator, erase its saved Wi-Fi network, operating mode and hardware calibration, then restart the robot. The app will also clear its saved robot pairing and return to the very first onboarding screen.",
             "Continue",
             "Cancel");
         if (!firstConfirmation) return;
 
         var finalConfirmation = await DisplayAlert(
             "This cannot be undone",
-            "A-Rigator will return to its brand-new setup state. Your app account and cloud irrigation profiles will remain untouched.",
-            "Reset robot",
+            "After A-Rigator accepts the reset command, it will restart and the current connection will be lost. The app will NOT wait for the robot to reconnect. You'll pair with it again from the beginning. Your sign-in account and cloud irrigation profiles will remain untouched.",
+            "Reset robot and app",
             "Go back");
         if (!finalConfirmation) return;
 
         FactoryResetButton.IsEnabled = false;
-        FactoryResetButton.Text = "RESETTING…";
+        FactoryResetButton.Text = "RESETTING ROBOT AND APP…";
         try
         {
+            // Send the reset once over whichever transport is currently active.
+            // Firmware acknowledges the command before rebooting; no reconnect
+            // or post-reset status read should be attempted.
             await _robotCommunicationService.SendCommandAsync(RobotControlCommand.FactoryReset);
-            await Task.Delay(1200);
-            await _robotCommunicationService.DisconnectAsync();
+
             if (Shell.Current is AppShell appShell)
                 await appShell.ResumeFirstTimeSetupAfterFactoryResetAsync();
 
             await DisplayAlert(
-                "A-Rigator reset",
-                "The robot is restarting with its original Local setup. Connect to it nearby to configure Wi-Fi again.",
+                "Factory reset started",
+                "A-Rigator is restarting and the app has returned to first-time onboarding. Once the robot has restarted, discover and pair with it to begin setup again. Your account and cloud irrigation profiles are still available.",
                 "OK");
         }
         catch (Exception ex)
         {
             await DisplayAlert(
-                "Factory reset failed",
-                $"A-Rigator could not confirm the reset. Keep the robot powered on and connected, then try again.\n\n{ex.Message}",
+                "Factory reset could not be confirmed",
+                $"The app did not receive confirmation that A-Rigator accepted the reset command. Check the robot's current state before trying again.\n\n{ex.Message}",
                 "OK");
         }
         finally
         {
             FactoryResetButton.IsEnabled = true;
-            FactoryResetButton.Text = "RESET A-RIGATOR";
+            FactoryResetButton.Text = "FACTORY RESET ROBOT AND APP";
         }
     }
 
