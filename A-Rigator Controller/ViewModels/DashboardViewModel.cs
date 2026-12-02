@@ -726,8 +726,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     {
         if (!CanStopPathway) return;
         Message = "Stopping Pathway Mode...";
-        await SendCommandAsync(RobotControlCommand.PathwayStop, CancellationToken.None);
-        await StopExperienceOutputsAsync();
+        if (await SendCommandAsync(RobotControlCommand.PathwayStop, CancellationToken.None))
+            await StopExperienceOutputsAsync();
         await RefreshStatusAsync();
     }
 
@@ -779,8 +779,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (!CanStopTerrain) return;
         Message = "Stopping Terrain Mode...";
         if (await SendCommandAsync(RobotControlCommand.TerrainStop, CancellationToken.None))
+        {
             TerrainBiasStatus = "Not active";
-        await StopExperienceOutputsAsync();
+            await StopExperienceOutputsAsync();
+        }
         await RefreshStatusAsync();
         NotifyControlStateChanged();
     }
