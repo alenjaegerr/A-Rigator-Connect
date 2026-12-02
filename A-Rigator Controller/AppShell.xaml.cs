@@ -148,7 +148,7 @@ public partial class AppShell : Shell
         Preferences.Remove("arigator_preferred_connection_mode");
         Preferences.Remove("DarkModeEnabled");
         if (Application.Current is not null)
-            Application.Current.UserAppTheme = AppTheme.Unspecified;
+            Application.Current.UserAppTheme = AppTheme.Light;
 
         _robotCommunicationService.PreferredConnectionMode = RobotConnectionMode.BLE;
         _pairingPage.ResetToFirstTimeOnboarding();
