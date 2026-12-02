@@ -22,6 +22,11 @@
                     <Picker Title="Select a song"
                             ItemsSource="{Binding MusicTrackOptionsList}"
                             SelectedIndex="{Binding SelectedMusicTrackIndex}" />
+                    <Label Text="LED EFFECT" FontAttributes="Bold" />
+                    <Picker Title="Choose a lighting effect"
+                            ItemsSource="{Binding LedEffectOptionsList}"
+                            SelectedItem="{Binding SelectedLedEffect}" />
+                    <Label Text="Solid stays on · Pulse switches every second · Flash switches every 200 ms · Off disables the lights." FontSize="11" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                     <Button Text="PLAY SELECTED SONG" Command="{Binding PlayPartyTrackCommand}" IsEnabled="{Binding CanStartPartyMode}" MinimumHeightRequest="50" BackgroundColor="#176B45" TextColor="White" />
                 </VerticalStackLayout>
             </Border>
@@ -29,7 +34,7 @@
             <Border Padding="16" BackgroundColor="{AppThemeBinding Light=#1C2820, Dark=#1C2820}" Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" StrokeShape="RoundRectangle 18">
                 <VerticalStackLayout Spacing="10">
                     <Label Text="RANDOM PARTY PICKER" FontSize="12" FontAttributes="Bold" TextColor="#8ED6AC" />
-                    <Label Text="The programmed sequence starts with a short LED flash introduction, chooses a random song, then switches to pulsing lights while the music plays." FontSize="13" TextColor="#B3C3B9" />
+                    <Label Text="The sequence starts with a short LED flash introduction, chooses a random song, then switches to pulsing lights while the music plays. Use the LED Effect selector above for manual playback." FontSize="13" TextColor="#B3C3B9" />
                     <Button Text="🎲 START RANDOM PARTY SEQUENCE" Command="{Binding StartRandomPartyCommand}" IsEnabled="{Binding CanStartPartyMode}" MinimumHeightRequest="54" BackgroundColor="#2879A8" TextColor="White" />
                     <Button Text="STOP PARTY" Command="{Binding StopPartyCommand}" IsEnabled="{Binding IsConnected}" MinimumHeightRequest="50" BackgroundColor="#A23A32" TextColor="White" />
                     <Label Text="{Binding Message}" FontSize="12" TextColor="#B3C3B9" />
