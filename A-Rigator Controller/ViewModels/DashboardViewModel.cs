@@ -1766,6 +1766,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     {
         if (!CanStartPartyMode || SelectedMusicTrackIndex is < 1 or > 10) return;
         await _partyCommandLock.WaitAsync();
+        var musicConfirmed = false;
         try
         {
             if (!CanStartPartyMode) return;
@@ -1773,13 +1774,16 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             Message = $"Waiting for A-Rigator to confirm {MusicTrackOptions[requestedTrack]}...";
             await _communicationService.SetMusicTrackAsync(requestedTrack);
             ActiveMusicTrackIndex = requestedTrack;
+            musicConfirmed = true;
             await _communicationService.SetLedEffectAsync(SelectedLedEffect);
             Message = $"A-Rigator confirmed {MusicTrackOptions[requestedTrack]} is playing.";
         }
         catch (Exception ex)
         {
-            ActiveMusicTrackIndex = 0;
-            Message = $"Could not confirm party playback: {ex.Message}";
+            if (!musicConfirmed) ActiveMusicTrackIndex = 0;
+            Message = musicConfirmed
+                ? $"Music is confirmed, but the LED effect failed: {ex.Message}"
+                : $"Could not confirm party playback: {ex.Message}";
         }
         finally
         {
@@ -1798,9 +1802,12 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         if (track == SelectedMusicTrackIndex)
             track = (track % 10) + 1;
 
-        await _partyCommandLock.WaitAsync(token);
+        var partyLockAcquired = false;
+        var musicConfirmed = false;
         try
         {
+            await _partyCommandLock.WaitAsync(token);
+            partyLockAcquired = true;
             if (!CanStartPartyMode) return;
             _isPartySequenceRunning = true;
             NotifyControlStateChanged();
@@ -1813,6 +1820,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             Message = $"Waiting for A-Rigator to confirm {MusicTrackOptions[track]}...";
             await _communicationService.SetMusicTrackAsync(track, token);
             ActiveMusicTrackIndex = track;
+            musicConfirmed = true;
             SelectedMusicTrackIndex = track;
             await _communicationService.SetLedEffectAsync("Pulse", token);
             Message = $"Random party pick confirmed · {MusicTrackOptions[track]} · Pulsing LEDs";
@@ -1824,8 +1832,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ActiveMusicTrackIndex = 0;
-            Message = $"Random party pick failed: {ex.Message}";
+            if (!musicConfirmed) ActiveMusicTrackIndex = 0;
+            Message = musicConfirmed
+                ? $"Music is confirmed, but the random party LED effect failed: {ex.Message}"
+                : $"Random party pick failed: {ex.Message}";
             try
             {
                 await _communicationService.SetMusicTrackAsync(0, CancellationToken.None);
@@ -1837,7 +1847,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         {
             _isPartySequenceRunning = false;
             NotifyControlStateChanged();
-            _partyCommandLock.Release();
+            if (partyLockAcquired) _partyCommandLock.Release();
         }
     }
 
