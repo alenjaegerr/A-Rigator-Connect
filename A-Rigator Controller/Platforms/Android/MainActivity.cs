@@ -1,6 +1,10 @@
-﻿using Android.App;
+﻿using Android;
+using Android.App;
+using Android.Bluetooth;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
+using AndroidX.Core.Content;
 using AndroidX.Core.View;
 
 namespace A_Rigator_Controller
@@ -8,6 +12,9 @@ namespace A_Rigator_Controller
     [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
     public class MainActivity : MauiAppCompatActivity
     {
+        private BluetoothStateReceiver? _bluetoothReceiver;
+        private bool _receiverRegistered;
+
         protected override void OnCreate(Bundle? savedInstanceState)
         {
             base.OnCreate(savedInstanceState);
@@ -20,6 +27,103 @@ namespace A_Rigator_Controller
                 }
 
                 new WindowInsetsControllerCompat(window, window.DecorView).AppearanceLightStatusBars = true;
+            }
+        }
+
+        protected override void OnResume()
+        {
+            base.OnResume();
+            RegisterBluetoothStateReceiver();
+            PublishCurrentBluetoothState();
+        }
+
+        protected override void OnPause()
+        {
+            UnregisterBluetoothStateReceiver();
+            base.OnPause();
+        }
+
+        private void RegisterBluetoothStateReceiver()
+        {
+            if (_receiverRegistered)
+                return;
+
+            _bluetoothReceiver ??= new BluetoothStateReceiver(enabled =>
+                PublishBluetoothState(enabled));
+
+            var filter = new IntentFilter(BluetoothAdapter.ActionStateChanged);
+            if (OperatingSystem.IsAndroidVersionAtLeast(33))
+                RegisterReceiver(_bluetoothReceiver, filter, ReceiverFlags.NotExported);
+            else
+#pragma warning disable CA1422
+                RegisterReceiver(_bluetoothReceiver, filter);
+#pragma warning restore CA1422
+
+            _receiverRegistered = true;
+        }
+
+        private void UnregisterBluetoothStateReceiver()
+        {
+            if (!_receiverRegistered || _bluetoothReceiver is null)
+                return;
+
+            UnregisterReceiver(_bluetoothReceiver);
+            _receiverRegistered = false;
+        }
+
+        private void PublishCurrentBluetoothState()
+        {
+            try
+            {
+                if (OperatingSystem.IsAndroidVersionAtLeast(31) &&
+                    ContextCompat.CheckSelfPermission(this, Manifest.Permission.BluetoothConnect) != Permission.Granted)
+                    return;
+
+                var adapter = BluetoothAdapter.DefaultAdapter;
+                if (adapter is not null)
+                    PublishBluetoothState(adapter.IsEnabled);
+            }
+            catch (Java.Lang.SecurityException ex)
+            {
+                Android.Util.Log.Warn("ARigatorBluetooth", $"Bluetooth state is not readable yet: {ex.Message}");
+            }
+        }
+
+        private void PublishBluetoothState(bool enabled)
+        {
+            MainThread.BeginInvokeOnMainThread(async () =>
+            {
+                try
+                {
+                    if (Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Page is AppShell shell)
+                        await shell.HandleBluetoothStateChangedAsync(enabled);
+                }
+                catch (Exception ex)
+                {
+                    Android.Util.Log.Warn("ARigatorBluetooth", $"Could not notify the app about Bluetooth state: {ex.Message}");
+                }
+            });
+        }
+
+        private sealed class BluetoothStateReceiver : BroadcastReceiver
+        {
+            private readonly Action<bool> _onStateChanged;
+
+            public BluetoothStateReceiver(Action<bool> onStateChanged)
+            {
+                _onStateChanged = onStateChanged;
+            }
+
+            public override void OnReceive(Context? context, Intent? intent)
+            {
+                if (intent?.Action != BluetoothAdapter.ActionStateChanged)
+                    return;
+
+                var state = (State)intent.GetIntExtra(BluetoothAdapter.ExtraState, (int)State.Error);
+                if (state == State.Off || state == State.TurningOff)
+                    _onStateChanged(false);
+                else if (state == State.On)
+                    _onStateChanged(true);
             }
         }
     }
