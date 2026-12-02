@@ -1133,9 +1133,33 @@ void publishBleTelemetryIfDue() {
   doc["connectionMode"] = operatingMode == ROBOT_MODE_REMOTE ? "IoT" : "BLE";
   String payload;
   serializeJson(doc, payload);
-  if (bleControlTelemetryCharacteristic != nullptr)
-    bleControlTelemetryCharacteristic->setValue(payload.c_str());
-  // BLE telemetry remains available in both modes; MQTT publishes the same snapshot when connected.
+  // Keep the BLE GATT value below the 512-byte attribute limit. The full
+  // snapshot remains available over MQTT; BLE carries every live sensor and
+  // status field needed by the app in a compact representation.
+  if (bleControlTelemetryCharacteristic != nullptr) {
+    StaticJsonDocument<768> bleDoc;
+    const char* bleFields[] = {
+      "firmwareVersion", "operatingMode", "connectionState", "mqttConnected",
+      "state", "mode", "autonomousMode", "pumpIsOn",
+      "batteryVoltage", "batteryVoltageValid", "wifiConnected", "wifiRssi",
+      "wifiIp", "waterSensorValid", "waterDistanceCm", "waterLevelPercent",
+      "obstacleDistanceCm", "obstacleEchoDetected", "obstacleDetected",
+      "obstacleStopThresholdCm", "manualControlTimeoutMs",
+      "lineGpio14", "lineGpio27", "audioVolume", "ledOutputEnabled"
+    };
+    for (const char* field : bleFields) {
+      if (doc.containsKey(field)) bleDoc[field] = doc[field];
+    }
+    String blePayload;
+    serializeJson(bleDoc, blePayload);
+    if (blePayload.length() <= 500) {
+      bleControlTelemetryCharacteristic->setValue(blePayload.c_str());
+    } else {
+      Serial.printf(">> [BLE TELEMETRY] Compact payload too large: %u bytes\\n",
+                    (unsigned)blePayload.length());
+    }
+  }
+  // MQTT continues to receive the complete telemetry snapshot.
   if (mqttManager.connected()) mqttManager.publishTelemetry(payload);
 }
 
