@@ -18,7 +18,10 @@ public sealed class RobotStatus
 
     public bool BatteryVoltageValid { get; init; }
 
+    // Reported by firmware for diagnostics only; the app does not use this to gate controls.
     public bool ControlsEnabled { get; init; }
+
+    public bool EmergencyStopLatched { get; init; }
 
     public bool? WifiConnected { get; init; }
 
