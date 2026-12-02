@@ -3097,16 +3097,6 @@ void setup() {
   analogReadResolution(12);
   analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
   readBatteryVoltage();
-  if (batterySerialMonitorEnabled &&
-      millis() - lastBatterySerialPrintAt >= BATTERY_SERIAL_PRINT_INTERVAL_MS) {
-    lastBatterySerialPrintAt = millis();
-    if (batteryVoltageValid) {
-      Serial.printf(">> [BATTERY] %.3f V | ADC GPIO %d | %s\n",
-        batteryVoltage, BATTERY_ADC_PIN, pumpState ? "PUMP ON" : "PUMP OFF");
-    } else {
-      Serial.println(">> [BATTERY] Invalid reading - check voltage sensor wiring.");
-    }
-  }
   if (batteryVoltageValid) {
     Serial.printf(">> [POWER] Initial battery reading: %.2f V\n", batteryVoltage);
   } else {
@@ -3216,6 +3206,16 @@ void setup() {
 
 void loop() {
   readBatteryVoltage();
+  if (batterySerialMonitorEnabled &&
+      millis() - lastBatterySerialPrintAt >= BATTERY_SERIAL_PRINT_INTERVAL_MS) {
+    lastBatterySerialPrintAt = millis();
+    if (batteryVoltageValid) {
+      Serial.printf(">> [BATTERY] %.3f V | ADC GPIO %d | %s\n",
+        batteryVoltage, BATTERY_ADC_PIN, pumpState ? "PUMP ON" : "PUMP OFF");
+    } else {
+      Serial.println(">> [BATTERY] Invalid reading - check voltage sensor wiring.");
+    }
+  }
   updateWaterLevelSensor();
   serviceAudioAnnouncements();
   serviceLedIndications();
