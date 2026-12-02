@@ -705,6 +705,13 @@ bool startBleDiscovery() {
   // Separate control service keeps the existing Wi-Fi provisioning UUIDs
   // stable while adding command, acknowledgement, and telemetry channels.
   bleControlService = bleServer->createService(BLE_CONTROL_SERVICE_UUID);
+  if (bleControlService == nullptr) {
+    Serial.println(">> [BLE INIT][ERROR] Control createService() returned null.");
+    logRadioMemory("BLE init control service failed");
+    return false;
+  }
+  Serial.println(">> [BLE INIT] Control service created.");
+  logRadioMemory("BLE init after control service creation");
   bleControlCommandCharacteristic = bleControlService->createCharacteristic(
     BLE_CONTROL_COMMAND_UUID, BLECharacteristic::PROPERTY_WRITE
   );
