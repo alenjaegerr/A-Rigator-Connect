@@ -31,6 +31,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private bool _isCommandRunning;
     private bool _isManualTerrainModeActive;
     private bool _isNozzleSweepActive;
+    private RobotConnectionMode? _pendingConnectionMode;
+    private bool _isModeTransitioning;
 
     public DashboardViewModel(
         IRobotCommunicationService communicationService,
@@ -247,12 +249,35 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public RobotConnectionMode PreferredConnectionMode => _communicationService.PreferredConnectionMode;
 
-    // The firmware-reported mode wins whenever telemetry is available. The
+    public bool IsModeTransitioning
+    {
+        get => _isModeTransitioning;
+        private set => SetField(ref _isModeTransitioning, value);
+    }
+
+    public bool IsConnectionOverlayVisible => IsModeTransitioning || IsConnecting;
+
+    public string ConnectionOverlayTitle => IsModeTransitioning
+        ? _pendingConnectionMode == RobotConnectionMode.BLE ? "Switching to Local Mode" : "Switching to Remote Mode"
+        : "Connecting to A-Rigator";
+
+    public string ConnectionOverlayMessage => IsModeTransitioning
+        ? _pendingConnectionMode == RobotConnectionMode.BLE
+            ? "A-Rigator is changing to Bluetooth. Waiting for its Local Mode signal…"
+            : "A-Rigator is connecting to Wi-Fi and Remote IoT. Waiting for confirmation…"
+        : PreferredConnectionMode == RobotConnectionMode.BLE
+            ? "Looking for your A-Rigator nearby…"
+            : "Connecting through the configured Remote IoT service…";
+
+    // The requested mode is shown immediately while the robot completes its handoff.
+    // Once telemetry arrives, firmware-reported mode becomes authoritative again.
     // saved phone preference is only a fallback before the first robot update.
     private RobotConnectionMode DisplayedConnectionMode
     {
         get
         {
+            if (_pendingConnectionMode is RobotConnectionMode pending)
+                return pending;
             var reportedMode = _latestStatus?.ConnectionMode ?? RobotConnectionMode.Unknown;
             return reportedMode is RobotConnectionMode.BLE or RobotConnectionMode.IoT
                 ? reportedMode
@@ -353,7 +378,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public bool IsConnected => _communicationService.ConnectionState == ConnectionState.Connected;
 
-    public bool IsConnecting => _communicationService.ConnectionState is ConnectionState.Connecting or ConnectionState.Reconnecting;
+    public bool IsConnecting => IsModeTransitioning || _communicationService.ConnectionState is ConnectionState.Connecting or ConnectionState.Reconnecting;
 
     public bool IsRefreshing
     {
@@ -740,6 +765,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
+                if (IsModeTransitioning)
+                    continue;
+
                 if (!IsConnected)
                 {
                     if (++_reconnectTicks >= 20)
@@ -828,44 +856,88 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
     public async Task SelectConnectionModeAsync(RobotConnectionMode mode)
     {
+        if (mode is not RobotConnectionMode.BLE and not RobotConnectionMode.IoT)
+            return;
+        if (IsModeTransitioning)
+            return;
+
         var reportedMode = _latestStatus?.ConnectionMode ?? RobotConnectionMode.Unknown;
-        if (PreferredConnectionMode == mode &&
-            (reportedMode == RobotConnectionMode.Unknown || reportedMode == mode))
+        if (PreferredConnectionMode == mode && reportedMode == mode && IsConnected)
             return;
 
+        _pendingConnectionMode = mode;
+        IsModeTransitioning = true;
         Message = mode == RobotConnectionMode.BLE
-            ? "Switching A-Rigator to Local Mode over Remote IoT..."
-            : "Switching A-Rigator to Remote Mode over Bluetooth...";
-        try
-        {
-            // The communication manager sends the switch request over the
-            // currently active transport, then reconnects through the destination.
-            await _communicationService.SwitchConnectionModeAsync(mode);
-        }
-        catch (Exception ex)
-        {
-            Message = ex.Message;
-            NotifyConnectionStateChanged();
-            return;
-        }
+            ? "Switching to Local Mode. Waiting for A-Rigator to bring Bluetooth online..."
+            : "Switching to Remote Mode. Waiting for A-Rigator to connect to Remote IoT...";
+        NotifyConnectionStateChanged();
 
-        _latestStatus = null;
         _activeMotorCommand = null;
         _pumpRequested = false;
         _isNozzleSweepActive = false;
         IsManualTerrainModeActive = false;
-        Message = mode == RobotConnectionMode.BLE
-            ? "Local Mode selected. Bluetooth control is active; robot Wi-Fi is off."
-            : "Remote Mode selected. Connecting through the configured IoT service...";
-        OnPropertyChanged(nameof(PreferredConnectionMode));
-        OnPropertyChanged(nameof(ConnectionModeLabel));
-        OnPropertyChanged(nameof(ConnectionModeDescription));
-        OnPropertyChanged(nameof(IsBleModeSelected));
-        OnPropertyChanged(nameof(IsRemoteModeSelected));
-        OnPropertyChanged(nameof(LocalModeButtonText));
-        OnPropertyChanged(nameof(RemoteModeButtonText));
-        NotifyConnectionStateChanged();
-        await RetryConnectionAsync(quiet: true);
+        NotifyControlStateChanged();
+
+        try
+        {
+            // Update the dashboard immediately. The communication manager sends
+            // the request over the currently live transport, then releases it
+            // after the firmware's acknowledgement grace period.
+            await _communicationService.SwitchConnectionModeAsync(mode);
+
+            // Do not call the transition complete merely because the request was
+            // sent. Wait until destination transport telemetry confirms the mode.
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+            Exception? lastError = null;
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                try
+                {
+                    await _communicationService.ConnectAsync(CancellationToken.None);
+                    var status = await _communicationService.GetStatusAsync(CancellationToken.None);
+                    if (status?.ConnectionMode == mode)
+                    {
+                        _latestStatus = status;
+                        _pendingConnectionMode = null;
+                        IsModeTransitioning = false;
+                        Message = mode == RobotConnectionMode.BLE
+                            ? "Local Mode confirmed. Bluetooth control is ready."
+                            : "Remote Mode confirmed. Remote IoT is connected.";
+                        OnPropertyChanged(nameof(RobotStatus));
+                        OnPropertyChanged(nameof(ModeStatus));
+                        OnPropertyChanged(nameof(MascotImage));
+                        NotifyConnectionStateChanged();
+                        NotifyControlStateChanged();
+                        if (!IsAutonomous)
+                            await TryApplySelectedIrrigationProfileAsync();
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                }
+
+                await Task.Delay(1000);
+            }
+
+            // Keep the requested mode selected so the dashboard never snaps
+            // back to the old transport. Remove the blocking overlay and allow
+            // the user to retry or choose the other mode.
+            IsModeTransitioning = false;
+            Message = mode == RobotConnectionMode.BLE
+                ? "Local Mode was requested, but Bluetooth has not confirmed the switch yet. You can retry Local or choose Remote."
+                : "Remote Mode was requested, but MQTT has not confirmed the switch yet. Check the robot's Wi-Fi and retry.";
+            if (lastError is not null)
+                System.Diagnostics.Debug.WriteLine($"A-Rigator mode confirmation timed out: {lastError.Message}");
+            NotifyConnectionStateChanged();
+        }
+        catch (Exception ex)
+        {
+            IsModeTransitioning = false;
+            Message = $"Could not send the mode change: {ex.Message}";
+            NotifyConnectionStateChanged();
+        }
     }
 
     private void OnSelectedIrrigationProfileChanged(object? sender, EventArgs e)
@@ -900,6 +972,10 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private void NotifyConnectionStateChanged()
     {
         OnPropertyChanged(nameof(ConnectionStatus));
+        OnPropertyChanged(nameof(IsModeTransitioning));
+        OnPropertyChanged(nameof(IsConnectionOverlayVisible));
+        OnPropertyChanged(nameof(ConnectionOverlayTitle));
+        OnPropertyChanged(nameof(ConnectionOverlayMessage));
         OnPropertyChanged(nameof(ConnectionModeLabel));
         OnPropertyChanged(nameof(ConnectionModeDescription));
         OnPropertyChanged(nameof(PreferredConnectionMode));
