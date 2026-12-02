@@ -744,7 +744,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
                 var manualIntentActive = _activeMotorCommand is not null || _pumpRequested ||
                     IsManualTerrainModeActive || _isNozzleSweepActive;
                 if (PreferredConnectionMode == RobotConnectionMode.IoT &&
-                    manualIntentActive && _latestStatus?.ControlsEnabled != false)
+                    manualIntentActive)
                 {
                     await SendCommandAsync(RobotControlCommand.Heartbeat, cancellationToken);
                 }
