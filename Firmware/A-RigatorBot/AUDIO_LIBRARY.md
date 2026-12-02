@@ -26,7 +26,7 @@ All audio files are stored in the DFPlayer Mini microSD card root directory. Use
 | 0018.mp3 | Battery low / critical | Battery warning |
 | 0019.mp3 | System error | Motor-shield recovery failure |
 | 0020.mp3 | Emergency stop | Emergency stop is latched |
-| 0021.mp3 | Funny confirmation | Party Mode No Music / stop-playback confirmation |
+| 0021.mp3 | Funny confirmation | Explicit funny confirmation event only; not used by No Music / Stop Party |
 | 0022.mp3 | Reserved | Available for a future robot sound |
 | 0023.mp3 | Victory jingle | Delayed sting after irrigation completes |
 
@@ -47,7 +47,7 @@ Music begins at **0024.mp3**. App command IDs remain 1-10 and are translated by 
 | 9 | 0032.mp3 | Nighttime in a Philippine Rural Town | Night Ambient Sounds – Nighttime in a Philippine Rural Town [RAW AUDIO].mp3 |
 | 10 | 0033.mp3 | It Will Rain — Bruno Mars | Bruno Mars - It Will Rain (Lyrics).mp3 |
 
-App ID 0 means No Music / stop playback. Rename each supplied song file to its assigned four-digit root filename in the table. The first entry was supplied as “24k magic” without an exact source filename; use 0024.mp3 for that song. Add future songs after 0033.mp3 without renumbering the sound effects.
+App ID 0 means No Music / stop playback and is intentionally silent; it does not trigger 0021.mp3. BLE and MQTT music commands are acknowledged with the robot-confirmed app track ID and root filename, and telemetry reports the same selected track so the app can resynchronize after reconnecting. Rename each supplied song file to its assigned four-digit root filename in the table. The first entry was supplied as “24k magic” without an exact source filename; use 0024.mp3 for that song. Add future songs after 0033.mp3 without renumbering the sound effects.
 
 ## microSD preparation and validation
 
@@ -55,5 +55,6 @@ App ID 0 means No Music / stop playback. Rename each supplied song file to its a
 - Keep four-digit zero-padded filenames (0001.mp3, 0024.mp3, etc.).
 - Copy the files in ascending filename order where practical.
 - Verify that DFPlayer root playback index 1 plays 0001.mp3 (startup), index 8-10 plays the three idle clips, index 23 plays 0023.mp3 (victory jingle), and index 24 plays 0024.mp3 (24K Magic).
-- Safety alerts may interrupt music. Routine idle/personality audio must not interrupt user-selected music.
+- Safety alerts may interrupt music. Routine idle/personality audio and the delayed ready cue must not interrupt user-selected music.
+- The app treats a track as confirmed only after the robot acknowledges the matching app track ID and root file number. Track 0 confirms a silent stop.
 - The shared autonomous audio control sets the robot's 0-30 volume over BLE or MQTT.
