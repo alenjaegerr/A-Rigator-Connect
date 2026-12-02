@@ -17,12 +17,12 @@
                 VerticalOptions="Center">
             <VerticalStackLayout Spacing="14" HorizontalOptions="Center">
                 <ActivityIndicator IsRunning="True" Color="#238653" WidthRequest="36" HeightRequest="36" />
-                <Label Text="Connecting to A-Rigator"
+                <Label Text="{Binding ConnectionOverlayTitle}"
                        FontSize="17"
                        FontAttributes="Bold"
                        HorizontalTextAlignment="Center"
                        TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
-                <Label Text="Looking for your A-Rigator nearby…"
+                <Label Text="{Binding ConnectionOverlayMessage}"
                        FontSize="13"
                        HorizontalTextAlignment="Center"
                        TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
