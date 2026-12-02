@@ -20,6 +20,8 @@ public interface IRobotTransport
     Task ApplyHardwareConfigurationAsync(RobotHardwareConfiguration configuration, CancellationToken cancellationToken = default);
     Task SetAudioVolumeAsync(int volume, CancellationToken cancellationToken = default);
     Task SetLedOutputAsync(bool enabled, CancellationToken cancellationToken = default);
+    Task SetMusicTrackAsync(int track, CancellationToken cancellationToken = default);
+    Task SetLedEffectAsync(string effect, CancellationToken cancellationToken = default);
     Task StartManualIrrigationAsync(CancellationToken cancellationToken = default);
     Task StopManualIrrigationAsync(CancellationToken cancellationToken = default);
     void SetRobotAddress(string address);
