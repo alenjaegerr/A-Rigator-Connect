@@ -1276,7 +1276,7 @@ void publishBleTelemetryIfDue() {
       "batteryVoltage", "batteryVoltageValid", "wifiConnected",
       "waterSensorValid", "waterDistanceCm", "waterLevelPercent",
       "obstacleDistanceCm", "obstacleEchoDetected", "obstacleDetected",
-      "obstacleStopThresholdCm", "manualControlTimeoutMs",
+      
       "lineGpio14", "lineGpio27", "audioVolume", "musicTrack",
       "musicFileNumber", "ledOutputEnabled"
     };
