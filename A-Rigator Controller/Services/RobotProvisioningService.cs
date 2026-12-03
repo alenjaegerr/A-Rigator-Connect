@@ -232,8 +232,6 @@ public sealed class RobotProvisioningService : IRobotProvisioningService, IRobot
                             root.TryGetProperty("state", out _) &&
                             root.TryGetProperty("batteryVoltageValid", out _) &&
                             root.TryGetProperty("waterSensorValid", out _) &&
-                            root.TryGetProperty("obstacleStopThresholdCm", out _) &&
-                            root.TryGetProperty("manualControlTimeoutMs", out _) &&
                             root.TryGetProperty("lineGpio14", out _) &&
                             root.TryGetProperty("lineGpio27", out _);
 
