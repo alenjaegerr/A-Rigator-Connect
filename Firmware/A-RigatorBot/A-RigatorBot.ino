@@ -1932,27 +1932,31 @@ void startManualNozzleSweep(int minimumAngle, int maximumAngle, const char* acti
   sendControlResponse(action);
 }
 
-void handleLeftNozzleSweep() {
-  startManualNozzleSweep(NOZZLE_MIN_SWEEP, NOZZLE_LEFT_SECTOR_MAX, "nozzle_left_sweep_started");
-}
-void handleBackNozzleSweep() {
-  startManualNozzleSweep(NOZZLE_LEFT_SECTOR_MAX, NOZZLE_RIGHT_SECTOR_MIN, "nozzle_back_sweep_started");
-}
-void handleRightNozzleSweep() {
-  startManualNozzleSweep(NOZZLE_RIGHT_SECTOR_MIN, NOZZLE_MAX_SWEEP, "nozzle_right_sweep_started");
-}
-void handleFullNozzleSweep() {
-  startManualNozzleSweep(NOZZLE_MIN_SWEEP, NOZZLE_MAX_SWEEP, "nozzle_full_sweep_started");
-}
-void handleNozzleSweepStop() {
-  if (currentMode == MODE_AUTONOMOUS && activeAutonomousMode != AUTO_TERRAIN) {
+void setManualNozzlePosition(int angle, const char* action) {
+  if (currentMode == MODE_AUTONOMOUS) {
     markBleCommandRejected(409);
     return;
   }
+  if (angle < 0 || angle > 180) {
+    markBleCommandRejected(400);
+    return;
+  }
   nozzleSweepActive = false;
-  writeServo(NOZZLE_SERVO_PIN, NOZZLE_CENTER);
-  sendControlResponse("nozzle_sweep_stopped");
+  if (irrigationSequenceActive) {
+    irrigationSequenceActive = false;
+    irrigationSequenceSpraying = false;
+    irrigationSequenceManual = false;
+    setPump(false);
+  }
+  writeServo(NOZZLE_SERVO_PIN, angle);
+  refreshManualControlLease();
+  sendControlResponse(action);
 }
+void handleLeftNozzleSweep() { setManualNozzlePosition(0, "nozzle_left_position_set"); }
+void handleBackNozzleSweep() { setManualNozzlePosition(NOZZLE_CENTER, "nozzle_center_position_set"); }
+void handleRightNozzleSweep() { setManualNozzlePosition(180, "nozzle_right_position_set"); }
+void handleFullNozzleSweep() { setManualNozzlePosition(NOZZLE_CENTER, "nozzle_center_position_set"); }
+void handleNozzleSweepStop() { setManualNozzlePosition(NOZZLE_CENTER, "nozzle_center_position_set"); }
 
 void handleIrrigationStart() {
   if (currentMode == MODE_AUTONOMOUS || irrigationSequenceActive) {
@@ -2656,16 +2660,12 @@ void beginIrrigationPhase() {
     }
   }
 
-  // The nozzle is mounted at the rear. Divide the expanded 30-150 degree
-  // command range into left, rear, and right arcs of approximately equal width.
-  // Each phase sweeps back and forth inside its own sector.
-  const int sweepMinimums[] = { NOZZLE_MIN_SWEEP, NOZZLE_LEFT_SECTOR_MAX, NOZZLE_RIGHT_SECTOR_MIN };
-  const int sweepMaximums[] = { NOZZLE_LEFT_SECTOR_MAX, NOZZLE_RIGHT_SECTOR_MIN, NOZZLE_MAX_SWEEP };
-  nozzleSweepAngle = sweepMinimums[irrigationSequencePhase];
-  nozzleSweepDirection = 1;
-  lastNozzleSweepStep = millis();
+  // Fixed nozzle positions: left 0°, center 90°, right 180°.
+  // Hold the selected position for the complete irrigation phase.
+  const int positions[] = { 0, NOZZLE_CENTER, 180 };
+  nozzleSweepActive = false;
   irrigationPhaseStartedAt = millis();
-  writeServo(NOZZLE_SERVO_PIN, nozzleSweepAngle);
+  writeServo(NOZZLE_SERVO_PIN, positions[irrigationSequencePhase]);
 }
 
 void startIrrigationSequence(bool manual) {
@@ -2710,24 +2710,6 @@ void serviceIrrigationSequence() {
       lastNozzleSweepStep = now;
     }
     return;
-  }
-
-  // Sweep the nozzle continuously within the active directional arc.
-  if (now - lastNozzleSweepStep >= 80) {
-    lastNozzleSweepStep = now;
-    const int sweepMinimums[] = { NOZZLE_MIN_SWEEP, NOZZLE_LEFT_SECTOR_MAX, NOZZLE_RIGHT_SECTOR_MIN };
-    const int sweepMaximums[] = { NOZZLE_LEFT_SECTOR_MAX, NOZZLE_RIGHT_SECTOR_MIN, NOZZLE_MAX_SWEEP };
-    const int low = sweepMinimums[irrigationSequencePhase];
-    const int high = sweepMaximums[irrigationSequencePhase];
-    nozzleSweepAngle += nozzleSweepDirection * 5;
-    if (nozzleSweepAngle >= high) {
-      nozzleSweepAngle = high;
-      nozzleSweepDirection = -1;
-    } else if (nozzleSweepAngle <= low) {
-      nozzleSweepAngle = low;
-      nozzleSweepDirection = 1;
-    }
-    writeServo(NOZZLE_SERVO_PIN, nozzleSweepAngle);
   }
 
   const int durations[] = { irrigationLeftSeconds, irrigationBackSeconds, irrigationRightSeconds };
