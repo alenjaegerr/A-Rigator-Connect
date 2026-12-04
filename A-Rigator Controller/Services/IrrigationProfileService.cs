@@ -158,6 +158,8 @@ public sealed class IrrigationProfileService
                                     Math.Max(profile.BackDurationSeconds, profile.RightDurationSeconds)), 1, 60);
                             profile.ApplyDirectionMode();
                         }
+                        // Normalize legacy sweep profiles to fixed left/right positions.
+                        profile.ApplyDirectionMode();
                         Validate(profile);
                         Profiles.Add(profile);
                     }
@@ -189,8 +191,8 @@ public sealed class IrrigationProfileService
     {
         if (string.IsNullOrWhiteSpace(profile.Name) || profile.Name.Trim().Length > 32)
             throw new ArgumentException("Profile name must contain 1–32 characters.");
-        if (profile.DirectionMode is not ("LeftSweep" or "RightSweep" or "BackSweep" or "BothSides" or "FullSweep"))
-            throw new ArgumentException("Choose a valid nozzle sweep mode.");
+        if (profile.DirectionMode is not ("LeftSweep" or "RightSweep" or "BothSides"))
+            throw new ArgumentException("Choose left, right, or both nozzle positions.");
         if (profile.DurationSeconds is < 1 or > 60)
             throw new ArgumentOutOfRangeException(nameof(profile), "Sweep duration must be between 1 and 60 seconds.");
         if (profile.RepeatCount is < 1 or > 20)
