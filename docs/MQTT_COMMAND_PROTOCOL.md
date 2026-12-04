@@ -106,7 +106,7 @@ The legacy generic `nozzle_sweep` command maps to `nozzle_sweep_full`. Emergency
 ```json
 {
   "leftSeconds": 3,
-  "backSeconds": 3,
+  "backSeconds": 0,
   "rightSeconds": 3,
   "repeatCount": 1
 }
