@@ -86,6 +86,7 @@
                         <Button Text="LEFT · 0°" Command="{Binding NozzleSweepLeftCommand}" IsEnabled="{Binding CanManualControl}" MinimumHeightRequest="54" BackgroundColor="#176B45" TextColor="White" />
                         <Button Grid.Column="1" Text="CENTER · 90°" Command="{Binding NozzleSweepStopCommand}" IsEnabled="{Binding CanManualControl}" MinimumHeightRequest="54" BackgroundColor="#52615A" TextColor="White" />
                         <Button Grid.Column="2" Text="RIGHT · 180°" Command="{Binding NozzleSweepRightCommand}" IsEnabled="{Binding CanManualControl}" MinimumHeightRequest="54" BackgroundColor="#176B45" TextColor="White" />
+                    </Grid>
                     <BoxView HeightRequest="1" BackgroundColor="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" Margin="0,4" />
                     <Label Text="IRRIGATION PUMP" FontSize="12" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
                     <Label Text="{Binding PumpStatus}" FontSize="25" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
