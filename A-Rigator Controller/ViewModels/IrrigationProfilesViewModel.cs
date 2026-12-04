@@ -14,7 +14,7 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
     private readonly IrrigationProfileSyncCoordinator _sync;
     private IrrigationProfile? _selectedProfile;
     private string _name = string.Empty;
-    private string _directionMode = "FullSweep";
+    private string _directionMode = "BothSides";
     private int _durationSeconds = 3;
     private string _repeatCount = "1";
     private string _message = "Profiles are stored on this device.";
@@ -71,33 +71,28 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
     public string RepeatCount { get => _repeatCount; set { if (SetField(ref _repeatCount, value)) NotifySummary(); } }
     public string Message { get => _message; private set => SetField(ref _message, value); }
 
-    public string LeftModeLabel => DirectionMode == "LeftSweep" ? "✓ LEFT SWEEP" : "LEFT SWEEP";
-    public string RightModeLabel => DirectionMode == "RightSweep" ? "✓ RIGHT SWEEP" : "RIGHT SWEEP";
-    public string BackModeLabel => DirectionMode == "BackSweep" ? "✓ BACK SWEEP" : "BACK SWEEP";
+    public string LeftModeLabel => DirectionMode == "LeftSweep" ? "✓ LEFT · 0°" : "LEFT · 0°";
+    public string RightModeLabel => DirectionMode == "RightSweep" ? "✓ RIGHT · 180°" : "RIGHT · 180°";
     public string BothModeLabel => DirectionMode == "BothSides" ? "✓ BOTH SIDES" : "BOTH SIDES";
-    public string FullModeLabel => DirectionMode == "FullSweep" ? "✓ FULL SWEEP" : "FULL SWEEP";
-    public bool IsLeftSelected => DirectionMode is "LeftSweep" or "BothSides" or "FullSweep";
-    public bool IsBackSelected => DirectionMode is "BackSweep" or "FullSweep";
-    public bool IsRightSelected => DirectionMode is "RightSweep" or "BothSides" or "FullSweep";
-    public int SelectedDirectionCount => (IsLeftSelected ? 1 : 0) + (IsBackSelected ? 1 : 0) + (IsRightSelected ? 1 : 0);
+    public bool IsLeftSelected => DirectionMode is "LeftSweep" or "BothSides";
+    public bool IsBackSelected => false;
+    public bool IsRightSelected => DirectionMode is "RightSweep" or "BothSides";
+    public int SelectedDirectionCount => (IsLeftSelected ? 1 : 0) + (IsRightSelected ? 1 : 0);
     public int TotalSpraySeconds => DurationSeconds * SelectedDirectionCount * (int.TryParse(RepeatCount, out var n) ? Math.Clamp(n, 1, 20) : 1);
     public string SequenceSummary => DirectionMode switch
     {
-        "LeftSweep" => "Left sweep",
-        "RightSweep" => "Right sweep",
-        "BackSweep" => "Back sweep",
-        "BothSides" => "Left sweep → Right sweep",
-        _ => "Left sweep → Back sweep → Right sweep"
+        "LeftSweep" => "Left position (0°)",
+        "RightSweep" => "Right position (180°)",
+        _ => "Left position (0°) → Right position (180°)"
     };
     public string TotalTimeText => $"Estimated spray time: {TotalSpraySeconds} seconds (excluding direction changes)";
     public string EnabledDirectionsText =>
         $"{(IsLeftSelected ? $"Left {DurationSeconds}s" : "Left off")}  •  " +
-        $"{(IsBackSelected ? $"Back {DurationSeconds}s" : "Back off")}  •  " +
         $"{(IsRightSelected ? $"Right {DurationSeconds}s" : "Right off")}";
 
     private void SelectDirection(string? mode)
     {
-        if (mode is not ("LeftSweep" or "RightSweep" or "BackSweep" or "BothSides" or "FullSweep")) return;
+        if (mode is not ("LeftSweep" or "RightSweep" or "BothSides")) return;
         DirectionMode = mode;
     }
 
@@ -105,7 +100,7 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
     {
         SelectedProfile = null;
         Name = "New profile";
-        DirectionMode = "FullSweep";
+        DirectionMode = "BothSides";
         DurationSeconds = 3;
         RepeatCount = "1";
         Message = "Choose a sweep pattern and set its timer.";
@@ -161,7 +156,7 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
     {
         if (profile is null) return;
         Name = profile.Name;
-        DirectionMode = profile.DirectionMode;
+        DirectionMode = profile.DirectionMode is "FullSweep" or "BackSweep" ? "BothSides" : profile.DirectionMode;
         DurationSeconds = profile.DurationSeconds;
         RepeatCount = profile.RepeatCount.ToString();
         NotifySummary();
@@ -176,9 +171,7 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(LeftModeLabel));
         OnPropertyChanged(nameof(RightModeLabel));
-        OnPropertyChanged(nameof(BackModeLabel));
         OnPropertyChanged(nameof(BothModeLabel));
-        OnPropertyChanged(nameof(FullModeLabel));
         OnPropertyChanged(nameof(IsLeftSelected));
         OnPropertyChanged(nameof(IsBackSelected));
         OnPropertyChanged(nameof(IsRightSelected));
