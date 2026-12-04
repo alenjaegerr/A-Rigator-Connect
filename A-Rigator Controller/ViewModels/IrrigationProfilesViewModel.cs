@@ -103,7 +103,7 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
         DirectionMode = "BothSides";
         DurationSeconds = 3;
         RepeatCount = "1";
-        Message = "Choose a sweep pattern and set its timer.";
+        Message = "Choose left, right, or both nozzle positions and set the timer.";
     }
 
     private void SaveProfile()
