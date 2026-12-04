@@ -96,11 +96,11 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         SteerCenterCommand = new Command(async () => await SetSteeringAsync(RobotControlCommand.SteerCenter), () => CanManualControl);
         StartManualTerrainCommand = new Command(async () => await SetManualTerrainModeAsync(true), () => CanManualControl);
         StopManualTerrainCommand = new Command(async () => await SetManualTerrainModeAsync(false), () => CanControl && IsManualTerrainModeActive);
-        NozzleSweepLeftCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepLeft, "Left sweep"), () => CanManualControl || CanTerrainIrrigationControl);
-        NozzleSweepBackCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepBack, "Back sweep"), () => CanManualControl || CanTerrainIrrigationControl);
-        NozzleSweepRightCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepRight, "Right sweep"), () => CanManualControl || CanTerrainIrrigationControl);
-        NozzleSweepFullCommand = new Command(async () => await SweepNozzleAsync(RobotControlCommand.NozzleSweepFull, "Full sweep"), () => CanManualControl || CanTerrainIrrigationControl);
-        NozzleSweepStopCommand = new Command(async () => await StopNozzleSweepAsync(), () => CanManualControl || CanTerrainIrrigationControl);
+        NozzleSweepLeftCommand = new Command(async () => await SetNozzlePositionAsync(RobotControlCommand.NozzleSweepLeft, "LEFT · 0°"), () => CanManualControl);
+        NozzleSweepBackCommand = new Command(async () => await SetNozzlePositionAsync(RobotControlCommand.NozzleSweepStop, "CENTER · 90°"), () => CanManualControl);
+        NozzleSweepRightCommand = new Command(async () => await SetNozzlePositionAsync(RobotControlCommand.NozzleSweepRight, "RIGHT · 180°"), () => CanManualControl);
+        NozzleSweepFullCommand = new Command(async () => await SetNozzlePositionAsync(RobotControlCommand.NozzleSweepStop, "CENTER · 90°"), () => CanManualControl);
+        NozzleSweepStopCommand = new Command(async () => await SetNozzlePositionAsync(RobotControlCommand.NozzleSweepStop, "CENTER · 90°"), () => CanManualControl);
         StopCommand = new Command(async () => await StopAsync(), () => CanControl);
         PumpOnCommand = new Command(async () => await SetPumpAsync(true), () => CanManualControl || CanTerrainIrrigationControl);
         PumpOffCommand = new Command(async () => await SetPumpAsync(false), () => CanControl);
@@ -156,7 +156,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     }
 
     public string SelectedIrrigationProfileSummary => _irrigationProfileService.SelectedProfile is { } profile
-        ? $"{profile.Name} · L {profile.LeftDurationSeconds}s / B {profile.BackDurationSeconds}s / R {profile.RightDurationSeconds}s · {profile.RepeatCount} pass(es)"
+        ? $"{profile.Name} · L {profile.LeftDurationSeconds}s / R {profile.RightDurationSeconds}s · {profile.RepeatCount} pass(es)"
         : "No irrigation profile selected";
 
     public string SelectedIrrigationProfileSequenceSummary
@@ -972,27 +972,16 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task SweepNozzleAsync(RobotControlCommand command, string sweepName)
+    private async Task SetNozzlePositionAsync(RobotControlCommand command, string position)
     {
-        if (!CanManualControl && !CanTerrainIrrigationControl)
+        if (!CanManualControl)
         {
-            Message = "Nozzle sweep is available in Manual Mode or active Terrain Mode.";
+            Message = "Nozzle positioning is available only while connected in Manual mode.";
             return;
         }
 
-        Message = $"{sweepName} started. It will continue until you stop it.";
+        Message = $"Moving nozzle to {position}...";
         if (await SendCommandAsync(command, CancellationToken.None))
-        {
-            _isNozzleSweepActive = true;
-            NotifyControlStateChanged();
-        }
-    }
-
-    private async Task StopNozzleSweepAsync()
-    {
-        if (!CanManualControl && !CanTerrainIrrigationControl) return;
-        Message = "Stopping nozzle sweep and centering the nozzle...";
-        if (await SendCommandAsync(RobotControlCommand.NozzleSweepStop, CancellationToken.None))
         {
             _isNozzleSweepActive = false;
             NotifyControlStateChanged();
