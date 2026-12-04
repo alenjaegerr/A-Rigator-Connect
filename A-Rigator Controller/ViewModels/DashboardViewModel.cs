@@ -167,9 +167,8 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
             if (profile is null) return "Create or select an irrigation profile before starting Pathway Mode.";
 
             var phases = new List<string>();
-            if (profile.LeftDurationSeconds > 0) phases.Add($"Left {profile.LeftDurationSeconds}s");
-            if (profile.BackDurationSeconds > 0) phases.Add($"Back {profile.BackDurationSeconds}s");
-            if (profile.RightDurationSeconds > 0) phases.Add($"Right {profile.RightDurationSeconds}s");
+            if (profile.LeftDurationSeconds > 0) phases.Add($"Left position (0°) · {profile.LeftDurationSeconds}s");
+            if (profile.RightDurationSeconds > 0) phases.Add($"Right position (180°) · {profile.RightDurationSeconds}s");
 
             return phases.Count == 0
                 ? "The selected profile has no active watering direction."
