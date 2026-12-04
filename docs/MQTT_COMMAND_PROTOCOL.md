@@ -72,11 +72,11 @@ These names map to the existing local HTTP command surface and `RobotControlComm
 | `steer_left` | `POST /api/control/steer/left` |
 | `steer_right` | `POST /api/control/steer/right` |
 | `steer_center` | `POST /api/control/steer/center` |
-| `nozzle_sweep_left` | `POST /api/control/nozzle/sweep/left` |
-| `nozzle_sweep_back` | `POST /api/control/nozzle/sweep/back` |
-| `nozzle_sweep_right` | `POST /api/control/nozzle/sweep/right` |
-| `nozzle_sweep_full` | `POST /api/control/nozzle/sweep/full` |
-| `nozzle_sweep_stop` | `POST /api/control/nozzle/sweep/stop` |
+| `nozzle_sweep_left` | `POST /api/control/nozzle/sweep/left` (fixed 0° left position) |
+| `nozzle_sweep_back` | Legacy alias for center position (90°) |
+| `nozzle_sweep_right` | `POST /api/control/nozzle/sweep/right` (fixed 180° right position) |
+| `nozzle_sweep_full` | Legacy alias for center position (90°) |
+| `nozzle_sweep_stop` | Returns nozzle to center position (90°) |
 | `irrigation_profile` | `POST /api/irrigation/profile` |
 | `irrigation_start` | `POST /api/irrigation/start` |
 | `irrigation_stop` | `POST /api/irrigation/stop` |
@@ -112,11 +112,11 @@ The legacy generic `nozzle_sweep` command maps to `nozzle_sweep_full`. Emergency
 }
 ```
 
-Match the existing firmware validation: each duration is 0–60 seconds, repeat count is 1–20, and at least one direction duration must be greater than zero.
+The app uses `leftSeconds` and `rightSeconds`; `backSeconds` is sent as 0 for compatibility. Left is held at 0°, right at 180°, and the nozzle returns to 90° after the sequence. Each duration is 0–60 seconds, repeat count is 1–20, and at least one direction duration must be greater than zero.
 
 ## Current firmware implementation
 
-The ESP32 exposes the shared robot-control handlers over both encrypted BLE GATT and MQTT: manual drive and steering, pump and irrigation, nozzle sweep, autonomous/pathway/terrain modes, irrigation profiles, hardware configuration, audio volume, LED output, motor-shield reset, factory reset, and connection-mode switching. BLE is a full local-control transport, not a provisioning-only channel. MQTT additionally validates command timestamps/TTLs, deduplicates command IDs, and queues bounded payloads before execution. The firmware requires the **ArduinoJson** library by Benoit Blanchon in addition to PubSubClient.
+The ESP32 exposes the shared robot-control handlers over both encrypted BLE GATT and MQTT: manual drive and steering, fixed left/center/right nozzle positioning, pump and irrigation, autonomous/pathway/terrain modes, irrigation profiles, hardware configuration, audio volume, LED output, motor-shield reset, factory reset, and connection-mode switching. BLE is a full local-control transport, not a provisioning-only channel. MQTT additionally validates command timestamps/TTLs, deduplicates command IDs, and queues bounded payloads before execution. The firmware requires the **ArduinoJson** library by Benoit Blanchon in addition to PubSubClient.
 
 ## Safety and execution rules
 
