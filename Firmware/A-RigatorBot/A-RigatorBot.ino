@@ -2741,11 +2741,14 @@ void serviceIrrigationSequence() {
   const unsigned long now = millis();
   if (!irrigationSequenceSpraying) {
     if (now - irrigationPhaseStartedAt >= 300) {
+      const int phaseDurations[] = {
+        irrigationLeftSeconds, irrigationBackSeconds, irrigationRightSeconds
+      };
       setPump(true);
       Serial.printf(">> [%s] Pump relay ON; phase %u/%u, duration %d sec.\n",
         irrigationSequenceManual ? "MANUAL" : (activeAutonomousMode == AUTO_PATHWAY ? "PATHWAY" : "AUTO"),
         (unsigned int)(irrigationSequencePhase + 1), 3U,
-        (int[]){ irrigationLeftSeconds, irrigationBackSeconds, irrigationRightSeconds }[irrigationSequencePhase]);
+        phaseDurations[irrigationSequencePhase]);
       irrigationSequenceSpraying = true;
       irrigationPhaseStartedAt = now;
       lastNozzleSweepStep = now;
