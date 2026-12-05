@@ -7,20 +7,31 @@ public sealed class IrrigationProfile
     public string DirectionMode { get; set; } = "BothSides";
     public int DurationSeconds { get; set; } = 3;
     public int LeftDurationSeconds { get; set; } = 3;
-    public int BackDurationSeconds { get; set; } = 3;
+    public int BackDurationSeconds { get; set; }
     public int RightDurationSeconds { get; set; } = 3;
+    public int FullSweepDurationSeconds { get; set; } = 3;
     public int RepeatCount { get; set; } = 1;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.MinValue;
 
     public void ApplyDirectionMode()
     {
-        // Map profiles from older app versions to the new fixed left/right model.
-        if (DirectionMode is "FullSweep" or "BackSweep")
-            DirectionMode = "BothSides";
+        if (DirectionMode == "BackSweep") DirectionMode = "FullSweep";
+        if (DirectionMode == "FullSweep")
+        {
+            LeftDurationSeconds = 0;
+            BackDurationSeconds = Math.Clamp(FullSweepDurationSeconds, 1, 60);
+            RightDurationSeconds = 0;
+            return;
+        }
 
-        LeftDurationSeconds = DirectionMode is "LeftSweep" or "BothSides" ? DurationSeconds : 0;
         BackDurationSeconds = 0;
-        RightDurationSeconds = DirectionMode is "RightSweep" or "BothSides" ? DurationSeconds : 0;
+        if (DirectionMode == "LeftSweep") RightDurationSeconds = 0;
+        else if (DirectionMode == "RightSweep") LeftDurationSeconds = 0;
+        else if (DirectionMode == "BothSides")
+        {
+            LeftDurationSeconds = Math.Clamp(LeftDurationSeconds, 0, 60);
+            RightDurationSeconds = Math.Clamp(RightDurationSeconds, 0, 60);
+        }
     }
 
     public IrrigationProfile Clone() => new()
@@ -32,6 +43,7 @@ public sealed class IrrigationProfile
         LeftDurationSeconds = LeftDurationSeconds,
         BackDurationSeconds = BackDurationSeconds,
         RightDurationSeconds = RightDurationSeconds,
+        FullSweepDurationSeconds = FullSweepDurationSeconds,
         RepeatCount = RepeatCount,
         UpdatedAt = DateTimeOffset.UtcNow
     };
