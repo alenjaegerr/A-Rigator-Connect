@@ -908,6 +908,7 @@ unsigned long lastManualTerrainSteeringStep = 0;
 int irrigationLeftSeconds = 3;
 int irrigationBackSeconds = 3;
 int irrigationRightSeconds = 3;
+bool irrigationFullSweep = false;
 int irrigationRepeatCount = 1;
 bool irrigationSequenceActive = false;
 bool irrigationSequenceManual = false;
@@ -1119,10 +1120,12 @@ void serviceBleControlCommands() {
     const int left = payload["left"] | -1;
     const int back = payload["back"] | -1;
     const int right = payload["right"] | -1;
+    const int fullSweep = payload["fullSweep"] | 0;
     const int repeat = payload["repeat"] | -1;
     if (currentMode == MODE_AUTONOMOUS || irrigationSequenceActive ||
         left < 0 || left > 60 || back < 0 || back > 60 ||
-        right < 0 || right > 60 || repeat < 1 || repeat > 20 ||
+        right < 0 || right > 60 || fullSweep < 0 || fullSweep > 1 ||
+        repeat < 1 || repeat > 20 ||
         (left == 0 && back == 0 && right == 0)) {
       bleCommandExecution = false;
       publishBleControlAck(commandId, "rejected", "INVALID_PROFILE",
@@ -1132,6 +1135,7 @@ void serviceBleControlCommands() {
     irrigationLeftSeconds = left;
     irrigationBackSeconds = back;
     irrigationRightSeconds = right;
+    irrigationFullSweep = fullSweep == 1;
     irrigationRepeatCount = repeat;
   } else if (command == "forward") {
     setManualMotorDirection(CMD_CW, "forward");
@@ -2404,10 +2408,12 @@ void serviceMqttCommands() {
     const int left = payload["left"] | -1;
     const int back = payload["back"] | -1;
     const int right = payload["right"] | -1;
+    const int fullSweep = payload["fullSweep"] | 0;
     const int repeat = payload["repeat"] | -1;
     if (currentMode == MODE_AUTONOMOUS || irrigationSequenceActive ||
         left < 0 || left > 60 || back < 0 || back > 60 ||
-        right < 0 || right > 60 || repeat < 1 || repeat > 20 ||
+        right < 0 || right > 60 || fullSweep < 0 || fullSweep > 1 ||
+        repeat < 1 || repeat > 20 ||
         (left == 0 && back == 0 && right == 0)) {
       bleCommandExecution = false;
       publishMqttCommandAck(commandId, "rejected", "INVALID_PROFILE",
@@ -2417,6 +2423,7 @@ void serviceMqttCommands() {
     irrigationLeftSeconds = left;
     irrigationBackSeconds = back;
     irrigationRightSeconds = right;
+    irrigationFullSweep = fullSweep == 1;
     irrigationRepeatCount = repeat;
   } else if (command == "forward") {
     setManualMotorDirection(CMD_CW, "forward");
@@ -2660,8 +2667,14 @@ void beginIrrigationPhase() {
     }
   }
 
-  // Fixed nozzle positions: left 0°, center 90°, right 180°.
-  // Hold the selected position for the complete irrigation phase.
+  // Phase 1 becomes a smooth 0°↔180° sweep only for Full Sweep profiles.
+  if (irrigationSequencePhase == 1 && irrigationFullSweep) {
+    configureManualNozzleSweep(0, 180);
+    irrigationPhaseStartedAt = millis();
+    return;
+  }
+
+  // Fixed nozzle positions: left 0° and right 180°.
   const int positions[] = { 0, NOZZLE_CENTER, 180 };
   nozzleSweepActive = false;
   irrigationPhaseStartedAt = millis();
@@ -2718,6 +2731,10 @@ void serviceIrrigationSequence() {
 
   setPump(false);
   irrigationSequenceSpraying = false;
+  if (irrigationSequencePhase == 1 && irrigationFullSweep) {
+    nozzleSweepActive = false;
+    writeServo(NOZZLE_SERVO_PIN, NOZZLE_CENTER);
+  }
   irrigationSequencePhase++;
   beginIrrigationPhase();
 }
