@@ -48,10 +48,9 @@ public sealed class IrrigationProfileService
             if (string.IsNullOrWhiteSpace(profile.Id) || !Guid.TryParse(profile.Id, out _))
                 continue;
 
+            profile.ApplyDirectionMode();
             try { Validate(profile); }
             catch { continue; }
-
-            profile.ApplyDirectionMode();
             var existing = Profiles.FirstOrDefault(item =>
                 string.Equals(item.Id, profile.Id, StringComparison.OrdinalIgnoreCase));
             if (existing is null)
