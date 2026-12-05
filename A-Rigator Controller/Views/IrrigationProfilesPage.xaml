@@ -36,18 +36,18 @@
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowSpacing="8">
                         <Button Text="{Binding LeftModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="LeftSweep" BackgroundColor="#176B45" TextColor="White" />
                         <Button Grid.Column="1" Text="{Binding RightModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="RightSweep" BackgroundColor="#176B45" TextColor="White" />
-                        <Button Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding BothModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="BothSides" BackgroundColor="#176B45" TextColor="White" />
+                        <Button Grid.Row="1" Text="{Binding BothModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="BothSides" BackgroundColor="#176B45" TextColor="White" />
+                        <Button Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding FullSweepModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="FullSweep" BackgroundColor="#2879A8" TextColor="White" />
                     </Grid>
 
                     <Label Text="2. SET DIRECTION TIMER" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
-                    <Border Padding="12" Stroke="{AppThemeBinding Light=#DCE6DF, Dark=#34443A}" StrokeShape="RoundRectangle 16">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,*" VerticalOptions="Center">
-                            <Button Grid.Column="1" Text="−" Command="{Binding DecreaseDurationCommand}" FontSize="22" WidthRequest="48" BackgroundColor="#52615A" TextColor="White" />
-                            <Label Grid.Column="2" Text="{Binding DurationSeconds, StringFormat='{0} s'}" FontSize="28" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" Margin="16,0" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
-                            <Button Grid.Column="3" Text="+" Command="{Binding IncreaseDurationCommand}" FontSize="22" WidthRequest="48" BackgroundColor="#176B45" TextColor="White" />
-                        </Grid>
-                    </Border>
-                    <Label Text="Timer applies to each selected direction. Range: 1–60 seconds." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Label Text="Left watering time (0–60 s)" FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Entry Text="{Binding LeftDurationSeconds}" Keyboard="Numeric" />
+                    <Label Text="Right watering time (0–60 s)" FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Entry Text="{Binding RightDurationSeconds}" Keyboard="Numeric" />
+                    <Label Text="Full sweep time (1–60 s)" FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
+                    <Entry Text="{Binding FullSweepDurationSeconds}" Keyboard="Numeric" />
+                    <Label Text="Only the selected mode is executed. Set unused directions to 0 seconds." FontSize="12" TextColor="{AppThemeBinding Light=#64736A, Dark=#AAB8AE}" />
 
                     <Label Text="3. REVIEW WATERING SEQUENCE" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
                     <Label Text="{Binding SequenceSummary}" FontSize="16" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#176B45, Dark=#8ED6AC}" />
@@ -65,7 +65,7 @@
                 <Label Text="{Binding Message}" FontSize="13" TextColor="{AppThemeBinding Light=#176B45, Dark=#8ED6AC}" />
             </Border>
             <Border Padding="14" BackgroundColor="{AppThemeBinding Light=#FFF3DA, Dark=#342B1B}" Stroke="{AppThemeBinding Light=#E8C16D, Dark=#80652F}" StrokeShape="RoundRectangle 14">
-                <Label Text="Each selected direction gets the timer value. Left holds at 0° and right holds at 180° for the full watering phase. Unselected directions are sent as 0 seconds and skipped. The nozzle returns to its 90° center position when the sequence finishes." FontSize="12" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
+                <Label Text="Left and right modes hold at 0° and 180° using independent timers. Both Sides waters left then right. Full Sweep smoothly oscillates from 0° to 180° and back while the pump runs. The nozzle returns to 90° when the sequence finishes." FontSize="12" TextColor="{AppThemeBinding Light=#72510D, Dark=#F4D58D}" />
             </Border>
         </VerticalStackLayout>
     </ScrollView>
