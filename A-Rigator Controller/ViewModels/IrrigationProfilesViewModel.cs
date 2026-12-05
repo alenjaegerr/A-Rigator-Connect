@@ -224,9 +224,7 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(RightDurationSeconds));
         OnPropertyChanged(nameof(FullSweepDurationSeconds));
         OnPropertyChanged(nameof(IsLeftSelected));
-        OnPropertyChanged(nameof(IsBackSelected));
         OnPropertyChanged(nameof(IsRightSelected));
-        OnPropertyChanged(nameof(SelectedDirectionCount));
         OnPropertyChanged(nameof(TotalSpraySeconds));
         OnPropertyChanged(nameof(SequenceSummary));
         OnPropertyChanged(nameof(TotalTimeText));
