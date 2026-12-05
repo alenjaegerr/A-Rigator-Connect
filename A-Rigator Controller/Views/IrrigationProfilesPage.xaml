@@ -33,7 +33,7 @@
                     <Entry Text="{Binding Name}" Placeholder="Profile name (e.g. Garden beds)" />
 
                     <Label Text="1. CHOOSE NOZZLE POSITION" FontSize="13" FontAttributes="Bold" TextColor="{AppThemeBinding Light=#173D2B, Dark=#E7F0E9}" />
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowSpacing="8">
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
                         <Button Text="{Binding LeftModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="LeftSweep" BackgroundColor="#176B45" TextColor="White" />
                         <Button Grid.Column="1" Text="{Binding RightModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="RightSweep" BackgroundColor="#176B45" TextColor="White" />
                         <Button Grid.Row="1" Text="{Binding BothModeLabel}" Command="{Binding SelectDirectionCommand}" CommandParameter="BothSides" BackgroundColor="#176B45" TextColor="White" />
