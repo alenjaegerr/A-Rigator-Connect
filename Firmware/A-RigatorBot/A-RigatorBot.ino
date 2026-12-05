@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.1"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.03-startup-audio-cleanup-v1"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.05-pathway-irrigation-fix-v1"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -2734,7 +2734,8 @@ void serviceIrrigationSequence() {
     irrigationSequenceManual = false;
     setPump(false);
     driveMotor(CMD_BRAKE, 0.0);
-    Serial.println(">> [SAFETY] Obstacle detected during irrigation. Sequence aborted.");
+    Serial.printf(">> [SAFETY] Obstacle detected during irrigation (%.1f cm; stop threshold %d cm). Sequence aborted; pump OFF.\n",
+                  obstacleDistance, OBSTACLE_STOP_CM);
     return;
   }
 
