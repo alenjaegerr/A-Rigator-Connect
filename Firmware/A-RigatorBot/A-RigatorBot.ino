@@ -912,11 +912,11 @@ bool irrigationFullSweep = false;
 int irrigationRepeatCount = 1;
 bool irrigationSequenceActive = false;
 bool irrigationSequenceManual = false;
-// Pathway mode deliberately rolls forward after each watering point so the
-// line sensors can clear the transverse black marker before the next scan.
+// Pathway mode advances for a fixed interval after each watering point.
+// Sensor readings do not interrupt this checkpoint-exit movement.
 bool pathwayAdvanceActive = false;
 unsigned long pathwayAdvanceStartedAt = 0;
-static const unsigned long PATHWAY_MIN_ADVANCE_MS = 700;
+static const unsigned long PATHWAY_ADVANCE_DURATION_MS = 1500;
 String serialCommandBuffer;
 bool irrigationSequenceSpraying = false;
 bool irrigationZoneLatched = false;
@@ -2808,19 +2808,15 @@ void runAutonomousStep() {
   int leftLine = digitalRead(LINE_LEFT_PIN);
   int rightLine = digitalRead(LINE_RIGHT_PIN);
 
-  // After watering, keep rolling forward for at least 700 ms. Once the
-  // marker is physically behind the sensors (not both HIGH), release the
-  // latch and resume normal line tracing. This prevents immediate retriggers.
+  // Ignore line-sensor state during checkpoint exit. Move forward for the
+  // full fixed interval, even if both sensors continue detecting black tape.
   if (activeAutonomousMode == AUTO_PATHWAY && pathwayAdvanceActive) {
     driveMotor(CMD_CW, FULL_POWER);
-    const bool stillOnMarker = (leftLine == HIGH && rightLine == HIGH);
-    const bool minimumAdvanceElapsed =
-      millis() - pathwayAdvanceStartedAt >= PATHWAY_MIN_ADVANCE_MS;
 
-    if (minimumAdvanceElapsed && !stillOnMarker) {
+    if (millis() - pathwayAdvanceStartedAt >= PATHWAY_ADVANCE_DURATION_MS) {
       pathwayAdvanceActive = false;
       irrigationZoneLatched = false;
-      Serial.println(">> [PATHWAY] Marker cleared; line tracing resumed.");
+      Serial.println(">> [PATHWAY] 1.5-second checkpoint advance complete; line tracing resumed.");
     }
     return;
   }
