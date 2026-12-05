@@ -912,6 +912,11 @@ bool irrigationFullSweep = false;
 int irrigationRepeatCount = 1;
 bool irrigationSequenceActive = false;
 bool irrigationSequenceManual = false;
+// Pathway mode deliberately rolls forward after each watering point so the
+// line sensors can clear the transverse black marker before the next scan.
+bool pathwayAdvanceActive = false;
+unsigned long pathwayAdvanceStartedAt = 0;
+static const unsigned long PATHWAY_MIN_ADVANCE_MS = 700;
 String serialCommandBuffer;
 bool irrigationSequenceSpraying = false;
 bool irrigationZoneLatched = false;
@@ -2017,6 +2022,8 @@ void handleAutonomousStart() {
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
   irrigationZoneLatched = false;
+  pathwayAdvanceActive = false;
+  pathwayAdvanceStartedAt = 0;
   // Cancel any manual-control lease and start the existing autonomous loop.
   manualMotorDir = CMD_STOP;
   manualControlLeaseActive = false;
@@ -2036,6 +2043,8 @@ void handleAutonomousStop() {
   irrigationSequenceActive = false;
   irrigationSequenceSpraying = false;
   irrigationZoneLatched = false;
+  pathwayAdvanceActive = false;
+  pathwayAdvanceStartedAt = 0;
   currentMode = MODE_MANUAL;
   activeAutonomousMode = AUTO_NONE;
   manualMotorDir = CMD_STOP;
@@ -2647,6 +2656,14 @@ void beginIrrigationPhase() {
         manualMotorDir = CMD_STOP;
         manualControlLeaseActive = false;
         Serial.println(">> [MANUAL] Irrigation sweep completed; robot remains stopped.");
+      } else if (activeAutonomousMode == AUTO_PATHWAY) {
+        // Do not wait for the tape to disappear by itself. Roll forward for
+        // a minimum interval, then continue until both sensors see the path
+        // surface again. The zone latch stays set during this movement.
+        pathwayAdvanceActive = true;
+        pathwayAdvanceStartedAt = millis();
+        driveMotor(CMD_CW, FULL_POWER);
+        Serial.println(">> [PATHWAY] Watering complete; advancing off the marker.");
       } else {
         driveMotor(CMD_CW, FULL_POWER);
         Serial.println(">> [AUTO] Irrigation profile completed.");
@@ -2725,6 +2742,10 @@ void serviceIrrigationSequence() {
   if (!irrigationSequenceSpraying) {
     if (now - irrigationPhaseStartedAt >= 300) {
       setPump(true);
+      Serial.printf(">> [%s] Pump relay ON; phase %u/%u, duration %d sec.\n",
+        irrigationSequenceManual ? "MANUAL" : (activeAutonomousMode == AUTO_PATHWAY ? "PATHWAY" : "AUTO"),
+        (unsigned int)(irrigationSequencePhase + 1), 3U,
+        (int[]){ irrigationLeftSeconds, irrigationBackSeconds, irrigationRightSeconds }[irrigationSequencePhase]);
       irrigationSequenceSpraying = true;
       irrigationPhaseStartedAt = now;
       lastNozzleSweepStep = now;
@@ -2747,8 +2768,23 @@ void serviceIrrigationSequence() {
 }
 
 void executeIrrigationZone() {
-  if (!irrigationSequenceActive)
-    startIrrigationSequence(false);
+  if (irrigationSequenceActive) return;
+
+  // Pathway mode always needs a real watering phase. Normally these values
+  // come from the selected app profile; retain a safe 3-second center spray
+  // only as a fallback if no profile was provisioned to the controller.
+  if (irrigationLeftSeconds <= 0 &&
+      irrigationBackSeconds <= 0 &&
+      irrigationRightSeconds <= 0) {
+    irrigationLeftSeconds = 0;
+    irrigationBackSeconds = 3;
+    irrigationRightSeconds = 0;
+    irrigationFullSweep = false;
+    irrigationRepeatCount = 1;
+    Serial.println(">> [PATHWAY] No irrigation profile received; using 3-second center spray fallback.");
+  }
+
+  startIrrigationSequence(false);
 }
 
 void runAutonomousStep() {
@@ -2767,6 +2803,23 @@ void runAutonomousStep() {
 
   int leftLine = digitalRead(LINE_LEFT_PIN);
   int rightLine = digitalRead(LINE_RIGHT_PIN);
+
+  // After watering, keep rolling forward for at least 700 ms. Once the
+  // marker is physically behind the sensors (not both HIGH), release the
+  // latch and resume normal line tracing. This prevents immediate retriggers.
+  if (activeAutonomousMode == AUTO_PATHWAY && pathwayAdvanceActive) {
+    driveMotor(CMD_CW, FULL_POWER);
+    const bool stillOnMarker = (leftLine == HIGH && rightLine == HIGH);
+    const bool minimumAdvanceElapsed =
+      millis() - pathwayAdvanceStartedAt >= PATHWAY_MIN_ADVANCE_MS;
+
+    if (minimumAdvanceElapsed && !stillOnMarker) {
+      pathwayAdvanceActive = false;
+      irrigationZoneLatched = false;
+      Serial.println(">> [PATHWAY] Marker cleared; line tracing resumed.");
+    }
+    return;
+  }
 
   if (!(leftLine == HIGH && rightLine == HIGH))
     irrigationZoneLatched = false;
