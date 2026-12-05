@@ -2669,7 +2669,14 @@ void beginIrrigationPhase() {
 
   // Phase 1 becomes a smooth 0°↔180° sweep only for Full Sweep profiles.
   if (irrigationSequencePhase == 1 && irrigationFullSweep) {
-    configureManualNozzleSweep(0, 180);
+    // Do not call configureManualNozzleSweep here: it cancels an active
+    // irrigation sequence. Arm the sweep engine without touching sequence state.
+    nozzleSweepMinimumAngle = 0;
+    nozzleSweepMaximumAngle = 180;
+    nozzleSweepAngle = 0;
+    nozzleSweepDirection = 1;
+    lastNozzleSweepStep = millis();
+    nozzleSweepActive = true;
     irrigationPhaseStartedAt = millis();
     return;
   }
