@@ -150,6 +150,7 @@ internal static class RobotBleProtocol
                 left = profile.LeftDurationSeconds,
                 back = profile.BackDurationSeconds,
                 right = profile.RightDurationSeconds,
+                fullSweep = profile.DirectionMode == "FullSweep" ? 1 : 0,
                 repeat = profile.RepeatCount
             }
         }, JsonOptions);
