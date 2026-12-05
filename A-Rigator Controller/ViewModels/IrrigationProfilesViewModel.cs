@@ -202,7 +202,9 @@ public sealed class IrrigationProfilesViewModel : INotifyPropertyChanged
         DurationSeconds = profile.DurationSeconds;
         LeftDurationSeconds = profile.LeftDurationSeconds;
         RightDurationSeconds = profile.RightDurationSeconds;
-        FullSweepDurationSeconds = profile.FullSweepDurationSeconds > 0 ? profile.FullSweepDurationSeconds : Math.Max(1, profile.BackDurationSeconds);
+        FullSweepDurationSeconds = profile.DirectionMode == "BackSweep"
+            ? Math.Max(1, profile.BackDurationSeconds)
+            : profile.FullSweepDurationSeconds > 0 ? profile.FullSweepDurationSeconds : Math.Max(1, profile.BackDurationSeconds);
         RepeatCount = profile.RepeatCount.ToString();
         NotifySummary();
     }
