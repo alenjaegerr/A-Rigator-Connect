@@ -193,6 +193,7 @@ public sealed class RobotMqttCommunicationService : IRobotTransport, IRemoteRobo
             left = profile.LeftDurationSeconds,
             back = profile.BackDurationSeconds,
             right = profile.RightDurationSeconds,
+            fullSweep = profile.DirectionMode == "FullSweep" ? 1 : 0,
             repeat = profile.RepeatCount
         }, null, cancellationToken);
     }
