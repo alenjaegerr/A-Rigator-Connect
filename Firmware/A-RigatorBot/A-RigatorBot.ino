@@ -8,7 +8,7 @@
 
 // Firmware version reported through BLE telemetry and MQTT.
 #define ARIGATOR_FIRMWARE_VERSION "0.1.1"
-#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.05-pathway-irrigation-fix-v1"
+#define ARIGATOR_BUILD_ID "arigator-unified-2026.12.05-silent-motor-shield-recovery-v1"
 
 #include <HardwareSerial.h>
 #include <DFRobotDFPlayerMini.h>
@@ -1430,21 +1430,10 @@ bool sendRawPacket(uint8_t channel, uint8_t dir, float speed_percent) {
     motorShieldFaultActive = true;
     ++motorShieldI2cErrorCount;
 
-    // Fail safe: never replay the previous movement command after a bus fault.
-    lastShieldMotorDirection = CMD_BRAKE;
-    lastShieldMotorSpeed = 0.0f;
-    manualMotorDir = CMD_STOP;
-    manualControlLeaseActive = false;
-    activeAutonomousMode = AUTO_NONE;
-    currentMode = MODE_MANUAL;
-    irrigationSequenceActive = false;
-    irrigationSequenceSpraying = false;
-    irrigationSequenceManual = false;
-    irrigationZoneLatched = false;
-    pumpState = false;
-    digitalWrite(PUMP_RELAY_PIN, RELAY_OFF);
-
-    Serial.printf(">> [I2C] Motor shield communication lost (error %u). Outputs stopped; automatic recovery scheduled. Total errors: %lu\n",
+    // Keep the robot's requested operating state intact. The shield is
+    // temporarily unavailable, so motor writes are skipped until recovery.
+    // Do not cancel autonomous mode, irrigation timing, or the pump relay.
+    Serial.printf(">> [I2C] Motor shield communication interrupted (error %u). Retrying in background; total errors: %lu\n",
                   err, (unsigned long)motorShieldI2cErrorCount);
     return false;
   }
@@ -1489,20 +1478,21 @@ void serviceMotorShieldRecovery() {
                 (unsigned long)motorShieldRecoveryAttempts,
                 (unsigned long)MOTOR_PWM_FREQUENCY_HZ);
 
-  // Reset the shield, validate the 1 kHz PWM setup twice, and finish braked.
+  // Preserve the desired motor output across shield reinitialization.
+  // initializeMotorShield() applies a brake during setup, so restore the
+  // previously requested output only after both frequency checks succeed.
+  const uint8_t requestedDirection = lastShieldMotorDirection;
+  const float requestedSpeed = lastShieldMotorSpeed;
+
   initializeMotorShield();
   if (motorShieldInitialized) {
     motorShieldFaultActive = false;
-    lastShieldMotorDirection = CMD_BRAKE;
-    lastShieldMotorSpeed = 0.0f;
-    manualMotorDir = CMD_STOP;
-    currentMode = MODE_MANUAL;
-    activeAutonomousMode = AUTO_NONE;
-    manualControlLeaseActive = false;
-    Serial.println(">> [I2C] Motor shield recovered. Robot remains stopped; issue a new movement command.");
+    driveMotor(requestedDirection, requestedSpeed);
+    lastShieldKeepAlive = millis();
+    Serial.println(">> [I2C] Motor shield recovered; previous operating state restored.");
   } else {
-    if (motorShieldRecoveryAttempts == 1) playAudioTrack(SFX_SYSTEM_ERROR);
-    Serial.println(">> [I2C] Motor shield recovery failed. Will retry after cooldown.");
+    // Retry quietly in the background; do not play an alarm or change modes.
+    Serial.println(">> [I2C] Motor shield recovery pending; retry scheduled.");
   }
 }
 
