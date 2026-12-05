@@ -168,6 +168,7 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
 
             var phases = new List<string>();
             if (profile.LeftDurationSeconds > 0) phases.Add($"Left position (0°) · {profile.LeftDurationSeconds}s");
+            if (profile.DirectionMode == "FullSweep" && profile.BackDurationSeconds > 0) phases.Add($"Smooth sweep 0° ↔ 180° · {profile.BackDurationSeconds}s");
             if (profile.RightDurationSeconds > 0) phases.Add($"Right position (180°) · {profile.RightDurationSeconds}s");
 
             return phases.Count == 0
