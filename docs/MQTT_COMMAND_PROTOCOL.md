@@ -108,11 +108,12 @@ The legacy generic `nozzle_sweep` command maps to `nozzle_sweep_full`. Emergency
   "leftSeconds": 3,
   "backSeconds": 0,
   "rightSeconds": 3,
+  "fullSweep": 0,
   "repeatCount": 1
 }
 ```
 
-The app uses `leftSeconds` and `rightSeconds`; `backSeconds` is sent as 0 for compatibility. Left is held at 0°, right at 180°, and the nozzle returns to 90° after the sequence. Each duration is 0–60 seconds, repeat count is 1–20, and at least one direction duration must be greater than zero.
+The app uses `leftSeconds` and `rightSeconds` for fixed positions. Full Sweep sends its duration in `backSeconds` with `fullSweep: 1`; the firmware smoothly oscillates between 0° and 180° for that phase. The nozzle returns to 90° after the sequence. Each duration is 0–60 seconds, repeat count is 1–20, and at least one direction duration must be greater than zero.
 
 ## Current firmware implementation
 
