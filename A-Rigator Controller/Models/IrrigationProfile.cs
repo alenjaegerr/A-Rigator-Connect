@@ -29,8 +29,10 @@ public sealed class IrrigationProfile
         else if (DirectionMode == "RightSweep") LeftDurationSeconds = 0;
         else if (DirectionMode == "BothSides")
         {
-            LeftDurationSeconds = Math.Clamp(LeftDurationSeconds, 0, 60);
-            RightDurationSeconds = Math.Clamp(RightDurationSeconds, 0, 60);
+            // Both Sides means both directions are enabled. Preserve independent
+            // timers, but recover older profiles whose right duration was lost.
+            LeftDurationSeconds = Math.Clamp(LeftDurationSeconds > 0 ? LeftDurationSeconds : DurationSeconds, 1, 60);
+            RightDurationSeconds = Math.Clamp(RightDurationSeconds > 0 ? RightDurationSeconds : DurationSeconds, 1, 60);
         }
     }
 
